@@ -348,6 +348,63 @@ describe("API", { skip: !URI && "TEST_MONGO_URI is not set" }, () => {
     assert.equal(list.body.data.length, 1);
   });
 
+  test("a listing needs only the basics, and a new photo can be the cover", async () => {
+    const cookie = await login();
+    const basics = {
+      title: "Plot",
+      location: "Aliganj",
+      city: "Lucknow",
+      landArea: 900,
+      unitPrice: 2000,
+    };
+    const add = api("post", "/land/add-land").set("Cookie", cookie);
+    Object.entries(basics).forEach(([key, value]) =>
+      add.field(key, String(value))
+    );
+    const { body } = await add.attach("images", PNG, "a.png").expect(201);
+    const old = body.data.images[0];
+    const edited = await api("post", "/land/update-land")
+      .set("Cookie", cookie)
+      .field("id", body.data._id)
+      .field("keepImages", JSON.stringify(["new:0", old]))
+      .attach("images", PNG, "b.png")
+      .expect(200);
+    assert.equal(edited.body.data.images.length, 2);
+    assert.equal(edited.body.data.images[1], old);
+  });
+
+  test("search settings are admin only, checked, and used in the sitemap", async () => {
+    await api("put", "/site/pages/home").send({ title: "x" }).expect(401);
+    const cookie = await login();
+    const put = (url, body) => api("put", url).set("Cookie", cookie).send(body);
+    await request(app).get("/sitemap.xml").expect(404);
+    await put("/site/pages/home", {
+      title: "Builders in Lucknow",
+      description: "d",
+    }).expect(200);
+    await put("/site/pages/terms", { hidden: true }).expect(200);
+    await put("/site/pages/nope", {}).expect(404);
+    await put("/site/business", {
+      phone: "98765 43210",
+      mapLink: "javascript:alert(1)",
+    }).expect(400);
+    await put("/site/business", { phone: "98765 43210", name: "RSUS" }).expect(
+      200
+    );
+    await api("post", "/site/seo")
+      .set("Cookie", cookie)
+      .field("siteUrl", "https://x.example/a")
+      .expect(200);
+
+    const { body } = await api("get", "/site").expect(200);
+    assert.equal(body.data.pages.home.title, "Builders in Lucknow");
+    assert.equal(body.data.business.phone, "9876543210");
+    assert.equal(body.data.seo.siteUrl, "https://x.example");
+    const sitemap = await request(app).get("/sitemap.xml").expect(200);
+    assert.match(sitemap.text, /<loc>https:\/\/x\.example\/about<\/loc>/);
+    assert.doesNotMatch(sitemap.text, /terms/);
+  });
+
   test("unknown pages and bad IDs give clean errors", async () => {
     await api("get", "/nothing").expect(404);
     await api("post", "/home/home-detail").send({ id: "abc" }).expect(400);

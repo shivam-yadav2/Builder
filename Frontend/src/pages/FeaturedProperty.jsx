@@ -10,12 +10,12 @@ const FeaturedProperty = () => {
     .slice(0, 6);
 
   return (
-    <section className="container mx-auto py-15">
+    <section className="container mx-auto py-10 sm:py-15">
       <div className="flex flex-col items-center gap-3">
         <span className="text-[15px] font-semibold text-[#004e2e]">Featured Properties</span>
         <h2 className="text-3xl font-bold md:text-4xl">Recommended For You</h2>
       </div>
-      <ListingGrid listings={featured} status={status} retry={retry} />
+      <ListingGrid listings={featured} status={status} retry={retry} swipe />
       {listings.length > featured.length && (
         <p className="text-center">
           <Link to="/property" className="font-semibold text-emerald-800 underline">

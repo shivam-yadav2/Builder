@@ -4,10 +4,11 @@ import { Separator } from "@/components/ui/separator";
 import LeadDialog from "@/components/forms/LeadDialog";
 import { BUY_FORM, CONSTRUCTION_FORM } from "@/components/forms/leadForms";
 import { usePageMeta } from "@/hooks/usePageMeta";
+import { useSite } from "@/hooks/useSite";
+import { businessData } from "@/lib/structuredData";
 import Layout from "@/layout/Layout";
 import WhyChooseUs from "@/myComponents/about/WhyChooseUs";
 import ContactSection from "@/myComponents/home/ContactSection";
-import FootContact from "@/myComponents/home/FootContact";
 import RealEstateLanding from "@/myComponents/home/RealEstateLanding";
 import RecentlySold from "@/myComponents/home/RecentlySold";
 import Service from "@/myComponents/home/Service";
@@ -81,17 +82,13 @@ const SellYourPropertySection = () => {
 const Home = () => {
   const [dialog, setDialog] = useState(null); // "buy" | "construction" | null
   const navigate = useNavigate();
-  usePageMeta(
-    "",
-    "Home construction, property sales and real estate support in Lucknow by RSUS B2S Builders and Constructions."
-  );
+  const { business, seo } = useSite();
+  usePageMeta({ page: "home", data: businessData(business, seo.siteUrl) });
 
   const closeDialog = (open) => !open && setDialog(null);
 
   const showMatches = ({ type, location, area, budget }) =>
-    navigate(
-      `/filtered-properties?${new URLSearchParams({ intent: "buy", type, location, area, budget })}`
-    );
+    navigate(`/property?${new URLSearchParams({ intent: "buy", type, location, area, budget })}`);
 
   return (
     <Layout>
@@ -105,13 +102,12 @@ const Home = () => {
       />
       <SellYourPropertySection />
       <FeaturedProperty />
-      <RealEstateLanding />
+      <RealEstateLanding onStart={() => setDialog("construction")} />
       <Separator />
       <WhyChooseUs />
       <RecentlySold />
       <Testimonial />
       <ContactSection />
-      <FootContact />
 
       <LeadDialog
         open={dialog === "buy"}

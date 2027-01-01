@@ -49,6 +49,21 @@ The backend tests erase the database they use, so never point them at real data.
 5. Make the website host return `index.html` for unknown addresses.
 6. Back up `backend/public/temp`. It holds uploaded photos and videos, and new ones are not in Git.
 
+## Google and website settings
+
+Admins change these under **Google & Website**. They are stored in the database, so no new build is
+needed: page titles and descriptions, hidden pages, website address, photo for shared links, phone,
+WhatsApp, address, opening hours and social links. Each property can also have its own title and
+description, and gets sensible ones by itself.
+
+- `GET /sitemap.xml` on the API lists every public page and available property.
+- `robots.txt` is made during the website build and points to that sitemap, so build with
+  `VITE_API_BASE_URL` set.
+- Save the website address in the admin panel once. The sitemap does not exist until then.
+
+Titles are set by the page itself in the browser. Google reads that, but WhatsApp and Facebook do not
+run pages, so their previews use the general text in `Frontend/index.html`.
+
 ## How prices work
 
 - **Home:** `unitPrice` is the full asking price.

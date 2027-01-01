@@ -16,7 +16,12 @@ const RecentlySold = () => {
         <p className="text-gray-600">Real deals we've closed for our clients.</p>
       </div>
 
-      <div className="mt-9 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        tabIndex={0}
+        role="group"
+        aria-label="Recently sold properties"
+        className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 max-sm:-mx-4 max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-4 max-sm:*:w-[82%] max-sm:*:shrink-0 max-sm:*:snap-start"
+      >
         {items.slice(0, 6).map((item) => (
           <Card key={item._id} className="gap-0 overflow-hidden py-0 hover:shadow-lg">
             <div className="relative h-52 bg-gray-100">

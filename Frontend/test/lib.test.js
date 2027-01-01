@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toCsv } from "../src/admin/lib/csv.js";
 import { matchesFilters, readFilters } from "../src/lib/filters.js";
+import { autoListingSeo } from "../src/lib/listingSeo.js";
 import { formatINR, getPrice } from "../src/lib/price.js";
 import { toPayload, validateFields } from "../src/lib/validate.js";
 
@@ -29,6 +30,7 @@ test("prices are written the Indian way", () => {
 
 test("a listing must match every filter", () => {
   const match = (listing, search) => matchesFilters(listing, readFilters(search));
+  assert.ok(match(home, ""));
   assert.ok(match(home, "?intent=buy&type=home&location=lucknow&budget=5000000&area=1100"));
   assert.ok(!match(home, "?intent=buy&budget=4999999"));
   assert.ok(!match(home, "?intent=buy&location=delhi"));
@@ -60,4 +62,13 @@ test("forms report every empty or wrong field", () => {
 
 test("CSV cells cannot run as spreadsheet formulas", () => {
   assert.equal(toCsv(["Name"], [["=1+1"], ['say "hi"']]), '"Name"\n"\'=1+1"\n"say ""hi"""');
+});
+
+test("every listing gets a Google title and description by itself", () => {
+  const seo = autoListingSeo({ ...home, title: "Villa", bedrooms: 3 });
+  assert.equal(seo.title, "Villa in Gomti Nagar, Lucknow");
+  assert.equal(
+    seo.description,
+    "Villa for sale in Gomti Nagar, Lucknow. 3 bedrooms, 1000 sq ft, ₹50 Lakh."
+  );
 });

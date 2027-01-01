@@ -7,10 +7,10 @@ const positive = (value) => (Number(value) > 0 ? Number(value) : null);
 
 export const readFilters = (search) => {
   const params = new URLSearchParams(search);
+  const intent = params.get("intent");
   return {
-    intent: params.get("intent") === "rent" ? "rent" : "buy",
+    intent: INTENTS[intent] ? intent : "", // empty means sale and rent
     type: (params.get("type") || "").toLowerCase(),
-    use: (params.get("propertyType") || "").toLowerCase(),
     location: (params.get("location") || "").trim().toLowerCase(),
     budget: positive(params.get("budget")),
     area: positive(params.get("area")),
@@ -19,14 +19,11 @@ export const readFilters = (search) => {
 
 // A listing must match every filter the visitor filled in.
 export const matchesFilters = (listing, filters) => {
-  if (!INTENTS[filters.intent].includes(listing.propertyType)) return false;
+  if (filters.intent && !INTENTS[filters.intent].includes(listing.propertyType)) return false;
   if (filters.type && listing.type?.toLowerCase() !== filters.type) return false;
-  // "residencial" is how older records spell it.
-  if (filters.use && listing.propertyFor?.replace("residencial", "residential") !== filters.use) {
-    return false;
-  }
   if (filters.location) {
     const place = [
+      listing.title,
       listing.location,
       listing.locality,
       listing.city,

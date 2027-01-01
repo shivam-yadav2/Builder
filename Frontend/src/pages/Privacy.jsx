@@ -1,9 +1,10 @@
 import TextPage from "@/components/common/TextPage";
-import { COMPANY } from "@/lib/company";
+import { useSite } from "@/hooks/useSite";
+import { formatPhone } from "@/lib/company";
 
 // Draft wording that describes what this website does. Have it reviewed before
 // relying on it, and update it whenever the forms or services change.
-const SECTIONS = [
+const sectionsFor = (business) => [
   {
     heading: "What we collect",
     body: "When you send a form we receive the details you enter: your name, phone number, email address, budget, location, area and message, depending on the form.",
@@ -26,16 +27,13 @@ const SECTIONS = [
   },
   {
     heading: "Your choices",
-    body: `To see, correct or delete the details you sent us, email ${COMPANY.email} or call ${COMPANY.phone}.`,
+    body: `To see, correct or delete the details you sent us, email ${business.email} or call ${formatPhone(business.phone)}.`,
   },
 ];
 
-const Privacy = () => (
-  <TextPage
-    title="Privacy Policy"
-    description={`How ${COMPANY.name} uses the details you send.`}
-    sections={SECTIONS}
-  />
-);
+const Privacy = () => {
+  const { business } = useSite();
+  return <TextPage page="privacy" title="Privacy Policy" sections={sectionsFor(business)} />;
+};
 
 export default Privacy;

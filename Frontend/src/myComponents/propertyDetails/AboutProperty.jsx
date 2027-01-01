@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Bath, BedDouble, Heart, Printer, Ruler, Share2 } from "lucide-react";
+import { Bath, BedDouble, Heart, MessageCircle, Phone, Printer, Ruler, Share2 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { useSite } from "@/hooks/useSite";
+import { formatPhone, phoneUrl, whatsappUrl } from "@/lib/company";
 import { formatFullINR, getPrice, intentLabel } from "@/lib/price";
 
 const STORAGE_KEY = "savedProperties";
@@ -25,9 +26,10 @@ const Fact = ({ icon: Icon, children }) => (
   </li>
 );
 
-const AboutProperty = ({ property }) => {
+const AboutProperty = ({ property, question }) => {
   const [saved, setSaved] = useState(() => readSaved().includes(property._id));
   const { total, perSqft } = getPrice(property);
+  const { business } = useSite();
 
   const toggleSaved = () => {
     const others = readSaved().filter((id) => id !== property._id);
@@ -81,8 +83,8 @@ const AboutProperty = ({ property }) => {
           <ul className="mt-3 flex flex-wrap gap-4 text-sm">
             {property.type === "Home" && (
               <>
-                <Fact icon={BedDouble}>{property.bedrooms} beds</Fact>
-                <Fact icon={Bath}>{property.bathrooms} baths</Fact>
+                {property.bedrooms && <Fact icon={BedDouble}>{property.bedrooms} beds</Fact>}
+                {property.bathrooms && <Fact icon={Bath}>{property.bathrooms} baths</Fact>}
               </>
             )}
             <Fact icon={Ruler}>{property.landArea} sq ft</Fact>
@@ -93,18 +95,26 @@ const AboutProperty = ({ property }) => {
           <Button
             variant="outline"
             size="icon"
+            className="size-11"
             onClick={toggleSaved}
             aria-pressed={saved}
             aria-label="Save property"
           >
             <Heart className={saved ? "fill-red-600 text-red-600" : ""} />
           </Button>
-          <Button variant="outline" size="icon" onClick={share} aria-label="Share property">
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-11"
+            onClick={share}
+            aria-label="Share property"
+          >
             <Share2 />
           </Button>
           <Button
             variant="outline"
             size="icon"
+            className="size-11"
             onClick={() => window.print()}
             aria-label="Print this page"
           >
@@ -113,9 +123,26 @@ const AboutProperty = ({ property }) => {
         </div>
       </div>
 
-      <Button asChild size="lg" className="bg-[#004e2e] text-white hover:bg-[#006b3f]">
-        <Link to="/contact">Contact us about this property</Link>
-      </Button>
+      <div className="hidden gap-3 md:flex print:hidden">
+        {business.whatsapp && (
+          <Button asChild size="lg" className="bg-green-700 text-white hover:bg-green-800">
+            <a
+              href={whatsappUrl(business.whatsapp, question)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <MessageCircle /> Ask on WhatsApp
+            </a>
+          </Button>
+        )}
+        {business.phone && (
+          <Button asChild size="lg" variant="outline">
+            <a href={phoneUrl(business.phone)}>
+              <Phone /> {formatPhone(business.phone)}
+            </a>
+          </Button>
+        )}
+      </div>
 
       {property.description && (
         <div>

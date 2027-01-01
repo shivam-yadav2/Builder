@@ -3,9 +3,18 @@ import { Loader2 } from "lucide-react";
 import PropertyCard from "@/utils/PropertyCard";
 
 const PAGE_SIZE = 12;
+const GRID = "grid grid-cols-1 gap-5 px-4 py-5 sm:px-6 sm:grid-cols-2 lg:grid-cols-3";
+// Side-by-side cards that are swiped on a phone, and a normal grid above that.
+const SWIPE_ROW = `${GRID} max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:overflow-x-auto max-sm:*:w-[82%] max-sm:*:shrink-0 max-sm:*:snap-start`;
 
 // Shows listings with clear loading, error and empty states.
-const ListingGrid = ({ listings, status, retry, emptyMessage = "No properties available" }) => {
+const ListingGrid = ({
+  listings,
+  status,
+  retry,
+  emptyMessage = "No properties available",
+  swipe,
+}) => {
   const [visible, setVisible] = useState(PAGE_SIZE);
 
   if (status === "loading" && !listings.length) {
@@ -34,7 +43,7 @@ const ListingGrid = ({ listings, status, retry, emptyMessage = "No properties av
   }
   return (
     <>
-      <div className="grid grid-cols-1 gap-6 p-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={swipe ? SWIPE_ROW : GRID}>
         {listings.slice(0, visible).map((listing) => (
           <PropertyCard key={listing._id} property={listing} />
         ))}

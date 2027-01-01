@@ -86,7 +86,7 @@ export default function Navbar() {
           {/* Mobile / tablet menu */}
           <Sheet open={isOpen} onOpenChange={setIsOpen}>
             <SheetTrigger aria-label="Open menu" className="xl:hidden">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20">
                 <Menu className="h-6 w-6" />
               </span>
             </SheetTrigger>

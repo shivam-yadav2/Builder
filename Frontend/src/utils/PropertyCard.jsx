@@ -67,7 +67,7 @@ const PropertyCard = ({ property }) => {
             </p>
           </div>
 
-          {property.type === "Home" && (
+          {property.type === "Home" && property.bedrooms > 0 && (
             <div className="mt-4 grid grid-cols-3 gap-4 rounded-lg bg-[#004e2e] p-3 text-center">
               <Fact icon={Bed} label="Bedrooms" value={property.bedrooms} />
               <Fact icon={Bath} label="Bathrooms" value={property.bathrooms} />

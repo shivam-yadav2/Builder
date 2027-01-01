@@ -3,6 +3,7 @@ const express = require("express");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const helmet = require("helmet");
+const { getSitemap } = require("./controllers/site.controller.js");
 const { csrfGuard } = require("./middelware/security.middelware.js");
 const {
   errorHandler,
@@ -78,6 +79,8 @@ app.use("/api/v1/land", require("./routes/land.routes.js"));
 app.use("/api/v1/home", require("./routes/home.routes.js"));
 app.use("/api/v1/gallery", require("./routes/gallery.routes.js"));
 app.use("/api/v1/testimonial", require("./routes/testimonial.routes.js"));
+app.use("/api/v1/site", require("./routes/site.routes.js"));
+app.get("/sitemap.xml", getSitemap);
 
 app.use(notFound);
 app.use(errorHandler);

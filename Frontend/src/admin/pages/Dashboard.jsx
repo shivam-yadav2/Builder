@@ -1,364 +1,183 @@
 import { useCallback, useEffect, useState } from "react";
+import { Building2, ImagePlus, Inbox, Plus, Star } from "lucide-react";
 import { Link } from "react-router-dom";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  CartesianGrid,
-} from "recharts";
-import {
-  Building2,
-  CheckCircle2,
-  Inbox,
-  IndianRupee,
-  Plus,
-  Image as ImageIcon,
-  Quote,
-  TrendingUp,
-  TrendingDown,
-  ArrowUpRight,
-} from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import api from "@/lib/api";
-import { formatINR, getPrice } from "@/lib/price";
-import ContactActions from "@admin/components/ContactActions";
+import ConfirmDialog from "@admin/components/ConfirmDialog";
+import InstallApp from "@admin/components/InstallApp";
+import LeadCard from "@admin/components/LeadCard";
 import LoadError from "@admin/components/LoadError";
+import { useLeads } from "@admin/hooks/useLeads";
 import adminApi from "@admin/lib/api";
-import { fetchAllLeads } from "@admin/lib/leads";
+import { isNew } from "@admin/lib/leads";
 
-const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`;
-const isThisMonth = (s) => {
-  const d = new Date(s);
-  const n = new Date();
-  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth();
+const ACTIONS = [
+  ["/dashboard/add_property", "Add property", Plus],
+  ["/dashboard/gallery", "Upload photos", ImagePlus],
+  ["/dashboard/testimonials?add=1", "Add review", Star],
+];
+
+const monthsOf = (leads) => {
+  const now = new Date();
+  return [5, 4, 3, 2, 1, 0].map((back) => {
+    const month = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    return {
+      label: month.toLocaleString("en", { month: "short" }),
+      count: leads.filter((lead) => {
+        const date = new Date(lead.createdAt);
+        return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth();
+      }).length,
+    };
+  });
 };
-const isLastMonth = (s) => {
-  const d = new Date(s);
-  const n = new Date();
-  const lm = new Date(n.getFullYear(), n.getMonth() - 1, 1);
-  return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+
+const MonthChart = ({ leads }) => {
+  const months = monthsOf(leads);
+  const highest = Math.max(1, ...months.map(({ count }) => count));
+  return (
+    <ul className="flex h-40 items-end gap-3">
+      {months.map(({ label, count }) => (
+        <li
+          key={label}
+          className="flex h-full flex-1 flex-col items-center justify-end gap-1 text-sm"
+        >
+          <span className="font-semibold text-gray-900">{count}</span>
+          <span
+            aria-hidden="true"
+            style={{ height: `${(count / highest) * 70}%` }}
+            className="min-h-1 w-full max-w-12 rounded-t-lg bg-emerald-700"
+          />
+          <span className="text-gray-700">{label}</span>
+        </li>
+      ))}
+    </ul>
+  );
 };
 
-const STATUS_COLORS = { Available: "#10b981", Pending: "#f59e0b", Sold: "#ef4444" };
+const greeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  return hour < 17 ? "Good afternoon" : "Good evening";
+};
 
-const StatCard = ({ icon: Icon, label, value, sub, delta, accent }) => (
-  <Card className="overflow-hidden">
-    <CardContent className="p-5">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-sm text-gray-600">{label}</p>
-          <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
-          {sub && <p className="mt-0.5 text-xs text-gray-600">{sub}</p>}
-        </div>
-        <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${accent}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-      {delta != null && (
-        <div className="mt-3 flex items-center gap-1 text-xs font-medium">
-          {delta >= 0 ? (
-            <TrendingUp className="h-3.5 w-3.5 text-emerald-700" />
-          ) : (
-            <TrendingDown className="h-3.5 w-3.5 text-red-500" />
-          )}
-          <span className={delta >= 0 ? "text-emerald-700" : "text-red-500"}>
-            {delta >= 0 ? "+" : ""}
-            {delta}
-          </span>
-          <span className="text-gray-600">vs last month</span>
-        </div>
-      )}
-    </CardContent>
-  </Card>
-);
+const Dashboard = () => {
+  const { leads, failed, loading, reload, setStatus, remove } = useLeads();
+  const [properties, setProperties] = useState(null); // null until loaded
+  const [propertyError, setPropertyError] = useState(false);
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
-const AdminDashboard = () => {
-  const [loading, setLoading] = useState(true);
-  const [properties, setProperties] = useState([]);
-  const [gallery, setGallery] = useState([]);
-  const [enquiries, setEnquiries] = useState([]);
-  const [failed, setFailed] = useState([]);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [propertyResult, galleryResult, leads] = await Promise.all([
-      adminApi.get("/admin/get-all-properties").catch(() => null),
-      api.get("/gallery/get-all").catch(() => null),
-      fetchAllLeads(),
-    ]);
-    setProperties(propertyResult?.data?.data || []);
-    setGallery(galleryResult?.data?.data || []);
-    setEnquiries(leads.leads);
-    setFailed([
-      ...(propertyResult ? [] : ["Properties"]),
-      ...(galleryResult ? [] : ["Showcase"]),
-      ...leads.failed,
-    ]);
-    setLoading(false);
+  const loadProperties = useCallback(async () => {
+    try {
+      const res = await adminApi.get("/admin/get-all-properties");
+      setProperties(res.data.data || []);
+      setPropertyError(false);
+    } catch {
+      setPropertyError(true);
+    }
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadProperties();
+  }, [loadProperties]);
 
-  // ---- Metrics ----
-  const totalProperties = properties.length;
-  const available = properties.filter((p) => p.status === "Available").length;
-  const newEnquiries = enquiries.filter((e) => e.isNew).length;
-  // Rentals are left out, because their price is rent and not a sale value.
-  const portfolioValue = properties
-    .filter((p) => p.status === "Available" && p.propertyType !== "rent")
-    .reduce((sum, p) => sum + getPrice(p).total, 0);
-
-  const propsThisMonth = properties.filter((p) => isThisMonth(p.createdAt)).length;
-  const propsLastMonth = properties.filter((p) => isLastMonth(p.createdAt)).length;
-  const enqThisMonth = enquiries.filter((e) => isThisMonth(e.createdAt)).length;
-  const enqLastMonth = enquiries.filter((e) => isLastMonth(e.createdAt)).length;
-
-  const soldItems = gallery.filter((g) => g.category !== "construction");
-  const constructionItems = gallery.filter((g) => g.category === "construction");
-
-  // Enquiries per month (last 6)
-  const now = new Date();
-  const monthBuckets = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    monthBuckets.push({
-      key: monthKey(d),
-      label: d.toLocaleString("en", { month: "short" }),
-      Enquiries: 0,
-    });
-  }
-  enquiries.forEach((e) => {
-    const b = monthBuckets.find((m) => m.key === monthKey(new Date(e.createdAt)));
-    if (b) b.Enquiries += 1;
-  });
-
-  // Properties by status (pie)
-  const statusData = ["Available", "Pending", "Sold"]
-    .map((s) => ({ name: s, value: properties.filter((p) => p.status === s).length }))
-    .filter((d) => d.value > 0);
-
-  const recentEnquiries = enquiries.slice(0, 5);
-
-  const quickActions = [
-    { to: "/dashboard/add_property", label: "Add Property", icon: Plus, accent: "bg-blue-600" },
-    { to: "/dashboard/gallery", label: "Add Showcase", icon: ImageIcon, accent: "bg-emerald-700" },
-    {
-      to: "/dashboard/testimonials",
-      label: "Add Testimonial",
-      icon: Quote,
-      accent: "bg-amber-500",
-    },
-    {
-      to: "/dashboard/general_inquiry",
-      label: "View Enquiries",
-      icon: Inbox,
-      accent: "bg-purple-600",
-    },
-  ];
-
-  if (loading) {
-    return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[...Array(4)].map((_, i) => (
-          <div key={i} className="h-28 animate-pulse rounded-xl bg-gray-100" />
-        ))}
-      </div>
-    );
-  }
+  const newLeads = leads.filter(isNew);
+  const available = properties?.filter((p) => p.status === "Available").length;
+  const problems = [...failed, ...(propertyError ? ["Properties"] : [])];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Welcome back 👋</h1>
-        <p className="text-sm text-gray-600">Here's what's happening across your business.</p>
-      </div>
+    <div className="space-y-5">
+      <h1 className="text-2xl font-bold text-gray-900">{greeting()}</h1>
 
-      {failed.length > 0 && (
-        <LoadError message={`Could not load: ${failed.join(", ")}.`} onRetry={load} />
+      {problems.length > 0 && (
+        <LoadError
+          message={`Could not load: ${problems.join(", ")}.`}
+          onRetry={() => {
+            reload();
+            loadProperties();
+          }}
+        />
       )}
 
-      {/* Quick actions */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {quickActions.map((a) => (
+      <div className="grid grid-cols-2 gap-3">
+        <Link
+          to="/dashboard/enquiries"
+          className="rounded-2xl bg-[#004e2e] p-4 text-white hover:bg-[#003d24]"
+        >
+          <Inbox className="size-6" />
+          <p className="mt-2 text-3xl font-bold">{loading ? "…" : newLeads.length}</p>
+          <p className="text-sm">New enquiries</p>
+        </Link>
+        <Link
+          to="/dashboard/all_property"
+          className="rounded-2xl border bg-white p-4 text-gray-900 hover:bg-gray-50"
+        >
+          <Building2 className="size-6 text-emerald-800" />
+          <p className="mt-2 text-3xl font-bold">{available ?? (propertyError ? "—" : "…")}</p>
+          <p className="text-sm text-gray-700">Properties on website</p>
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        {ACTIONS.map(([to, label, Icon]) => (
           <Link
-            key={a.to}
-            to={a.to}
-            className="group flex items-center gap-3 rounded-xl border bg-white p-4 transition-all hover:-translate-y-0.5 hover:shadow-md"
+            key={to}
+            to={to}
+            className="flex flex-col items-center gap-2 rounded-2xl border bg-white p-3 text-center text-sm font-semibold text-gray-800 hover:bg-gray-50"
           >
-            <span
-              className={`flex h-10 w-10 items-center justify-center rounded-lg text-white ${a.accent}`}
-            >
-              <a.icon className="h-5 w-5" />
+            <span className="flex size-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+              <Icon className="size-5" />
             </span>
-            <span className="text-sm font-medium text-gray-800">{a.label}</span>
-            <ArrowUpRight className="ml-auto h-4 w-4 text-gray-300 transition-colors group-hover:text-gray-600" />
+            {label}
           </Link>
         ))}
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={Building2}
-          label="Total Properties"
-          value={totalProperties}
-          sub={`${available} available`}
-          delta={propsThisMonth - propsLastMonth}
-          accent="bg-blue-50 text-blue-600"
-        />
-        <StatCard
-          icon={Inbox}
-          label="New Enquiries"
-          value={newEnquiries}
-          sub={`${enquiries.length} total leads`}
-          delta={enqThisMonth - enqLastMonth}
-          accent="bg-purple-50 text-purple-600"
-        />
-        <StatCard
-          icon={IndianRupee}
-          label="Portfolio Value"
-          value={portfolioValue ? formatINR(portfolioValue) : "₹0"}
-          sub="Available properties for sale"
-          accent="bg-emerald-50 text-emerald-700"
-        />
-        <StatCard
-          icon={CheckCircle2}
-          label="Showcase Items"
-          value={soldItems.length + constructionItems.length}
-          sub={`${soldItems.length} sold · ${constructionItems.length} built`}
-          accent="bg-amber-50 text-amber-600"
-        />
-      </div>
+      <InstallApp />
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Enquiries — last 6 months</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthBuckets} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
-                  <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
-                  <Tooltip cursor={{ fill: "#f8fafc" }} />
-                  <Bar dataKey="Enquiries" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={44} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Properties by status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {statusData.length === 0 ? (
-              <p className="py-16 text-center text-sm text-gray-600">No properties yet</p>
-            ) : (
-              <>
-                <div className="h-48 w-full" aria-hidden="true">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart accessibilityLayer={false}>
-                      <Pie
-                        rootTabIndex={-1}
-                        data={statusData}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={50}
-                        outerRadius={75}
-                        paddingAngle={3}
-                      >
-                        {statusData.map((entry) => (
-                          <Cell key={entry.name} fill={STATUS_COLORS[entry.name] || "#94a3b8"} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-2 space-y-1">
-                  {statusData.map((s) => (
-                    <div key={s.name} className="flex items-center justify-between text-sm">
-                      <span className="flex items-center gap-2 text-gray-600">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ background: STATUS_COLORS[s.name] }}
-                        />
-                        {s.name}
-                      </span>
-                      <span className="font-semibold text-gray-900">{s.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Recent enquiries */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-base">Recent Enquiries</CardTitle>
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Waiting for your call</h2>
           <Link
-            to="/dashboard/general_inquiry"
-            className="text-sm font-medium text-emerald-700 hover:underline"
+            to="/dashboard/enquiries"
+            className="flex min-h-11 items-center font-semibold text-emerald-800"
           >
-            View all
+            See all
           </Link>
-        </CardHeader>
-        <CardContent>
-          {recentEnquiries.length === 0 ? (
-            <div className="flex flex-col items-center py-10 text-center">
-              <Inbox className="h-8 w-8 text-gray-300" />
-              <p className="mt-2 text-sm text-gray-600">No enquiries yet</p>
-            </div>
-          ) : (
-            <ul className="divide-y">
-              {recentEnquiries.map((e) => (
-                <li key={e.id} className="flex items-center gap-3 py-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">
-                    {e.name?.[0]?.toUpperCase() || "?"}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-gray-900">{e.name}</p>
-                    <p className="truncate text-xs text-gray-600">
-                      <Link to={e.path} className="underline">
-                        {e.source}
-                      </Link>{" "}
-                      · {e.note || e.phone}
-                    </p>
-                  </div>
-                  <Badge
-                    className={`capitalize ${e.isNew ? "bg-blue-100 text-blue-900" : "bg-gray-100 text-gray-800"}`}
-                  >
-                    {e.status}
-                  </Badge>
-                  <div className="hidden items-center gap-1.5 sm:flex">
-                    <ContactActions name={e.name} phone={e.phone} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+        {newLeads.length ? (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {newLeads.slice(0, 4).map((lead) => (
+              <LeadCard key={lead.id} lead={lead} onStatus={setStatus} onDelete={setToDelete} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border bg-white p-6 text-center text-gray-600">
+            {loading ? "Loading enquiries..." : "All done. No new enquiries."}
+          </p>
+        )}
+      </section>
+
+      {leads.length > 0 && (
+        <section className="rounded-2xl border bg-white p-4">
+          <h2 className="mb-3 text-lg font-semibold">Enquiries, last 6 months</h2>
+          <MonthChart leads={leads} />
+        </section>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this enquiry?"
+        description={`The enquiry from ${toDelete?.name} will be removed.`}
+        confirmLabel="Yes, delete"
+        busy={deleting}
+        onConfirm={async () => {
+          setDeleting(true);
+          if (await remove(toDelete)) setToDelete(null);
+          setDeleting(false);
+        }}
+        onCancel={() => setToDelete(null)}
+      />
     </div>
   );
 };
 
-export default AdminDashboard;
+export default Dashboard;

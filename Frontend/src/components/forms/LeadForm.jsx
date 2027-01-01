@@ -39,7 +39,7 @@ const LeadForm = ({
       <button
         type="submit"
         disabled={isSubmitting}
-        className="mx-auto mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-8 py-3 font-semibold text-white shadow-lg transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-64"
+        className="mx-auto mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 min-h-12 px-8 font-semibold text-white shadow-lg transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-64"
       >
         {isSubmitting ? (
           <>

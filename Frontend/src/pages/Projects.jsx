@@ -18,10 +18,7 @@ const Projects = () => {
     () => projects.flatMap((project) => (project.images || []).map((path) => ({ path, project }))),
     [projects]
   );
-  usePageMeta(
-    "Our Projects",
-    "Homes and buildings constructed by RSUS B2S Builders and Constructions."
-  );
+  usePageMeta({ page: "projects" });
 
   return (
     <Layout>
@@ -40,12 +37,12 @@ const Projects = () => {
             />
           </div>
 
-          <div className="relative mx-auto max-w-7xl px-6 py-20 sm:py-24">
+          <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-sm text-emerald-200 backdrop-blur">
               <HardHat className="h-4 w-4" />
               Our Construction Portfolio
             </div>
-            <h1 className="mt-6 max-w-3xl text-4xl font-bold leading-[1.1] text-white sm:text-5xl md:text-6xl">
+            <h1 className="mt-4 max-w-3xl text-3xl font-bold leading-[1.1] text-white sm:text-5xl md:text-6xl">
               Projects we've <span className="text-emerald-400">built</span> from the ground up.
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-white/70 sm:text-lg">
@@ -56,7 +53,7 @@ const Projects = () => {
         </section>
 
         {/* Grid */}
-        <section className="mx-auto max-w-7xl px-6 py-16">
+        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-14">
           {status === "loading" ? (
             <div
               role="status"

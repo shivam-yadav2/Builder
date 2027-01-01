@@ -1,11 +1,12 @@
 import TextPage from "@/components/common/TextPage";
-import { COMPANY } from "@/lib/company";
+import { useSite } from "@/hooks/useSite";
+import { formatPhone } from "@/lib/company";
 
 // Draft wording. Have it reviewed before relying on it.
-const SECTIONS = [
+const sectionsFor = (business) => [
   {
     heading: "About this website",
-    body: `This website is run by ${COMPANY.name}, ${COMPANY.address}, ${COMPANY.region}. It gives information about properties and construction services.`,
+    body: `This website is run by ${business.name}, ${business.address}, ${business.region}. It gives information about properties and construction services.`,
   },
   {
     heading: "Property information",
@@ -21,16 +22,13 @@ const SECTIONS = [
   },
   {
     heading: "Questions",
-    body: `Email ${COMPANY.email} or call ${COMPANY.phone}.`,
+    body: `Email ${business.email} or call ${formatPhone(business.phone)}.`,
   },
 ];
 
-const Terms = () => (
-  <TextPage
-    title="Terms of Service"
-    description={`Terms for using the ${COMPANY.name} website.`}
-    sections={SECTIONS}
-  />
-);
+const Terms = () => {
+  const { business } = useSite();
+  return <TextPage page="terms" title="Terms of Service" sections={sectionsFor(business)} />;
+};
 
 export default Terms;

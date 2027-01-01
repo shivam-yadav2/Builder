@@ -5,6 +5,9 @@ import { useListings } from "@/hooks/useListings";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import Layout from "@/layout/Layout";
 import api from "@/lib/api";
+import { autoListingSeo } from "@/lib/listingSeo";
+import { mediaUrl } from "@/lib/media";
+import { listingData } from "@/lib/structuredData";
 import ContactSection from "@/myComponents/home/ContactSection";
 import AboutProperty from "@/myComponents/propertyDetails/AboutProperty";
 import HouseCarousel from "@/myComponents/propertyDetails/HouseCarousel";
@@ -44,7 +47,14 @@ const PropertyDetailsPage = () => {
   }, [type, id, attempt]);
 
   const { property, status } = state;
-  usePageMeta(property?.title || "Property", property?.description?.slice(0, 155));
+  const seo = property && autoListingSeo(property);
+  usePageMeta({
+    title: property?.seoTitle || seo?.title || "Property",
+    description: property?.seoDescription || seo?.description,
+    image: property?.images?.[0] && mediaUrl(property.images[0]),
+    hidden: status === "missing",
+    data: property && listingData(property),
+  });
 
   if (status === "loading") {
     return (
@@ -87,14 +97,16 @@ const PropertyDetailsPage = () => {
 
   const latest = listings.filter((listing) => listing._id !== property._id).slice(0, 4);
 
+  const question = `Hello, I am interested in "${property.title}" in ${property.location}. ${window.location.href}`;
+
   return (
-    <Layout>
+    <Layout whatsappText={question}>
       <div className="container mx-auto px-4">
         <HouseCarousel title={property.title} images={property.images} />
 
         <div className="mb-6 gap-6 lg:grid lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-9">
-            <AboutProperty property={property} />
+            <AboutProperty property={property} question={question} />
             <PropertyDetailSec property={property} />
             {type === "Home" && (
               <TagList

@@ -3,7 +3,7 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import Layout from "@/layout/Layout";
 
 const NotFound = () => {
-  usePageMeta("Page not found");
+  usePageMeta({ title: "Page not found", hidden: true });
   return (
     <Layout>
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-5 p-6 text-center">

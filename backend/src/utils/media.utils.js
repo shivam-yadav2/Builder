@@ -26,15 +26,20 @@ const toPublicPath = (file) => `temp/${file.filename}`;
 const uploadedPaths = (req, field = "images") =>
   (req.files?.[field] || []).map(toPublicPath);
 
-// Works out the image list after an edit. Only images that already belong to
-// the record can be kept, so a request cannot point at arbitrary paths.
+// Works out the image list after an edit. The order of keepImages is kept, and
+// "new:0" stands for the first uploaded file, so a new photo can be the cover.
+// Only images that already belong to the record can be kept, so a request
+// cannot point at arbitrary paths.
 const mergeImages = (current, keepImages, added) => {
-  if (keepImages === undefined && added.length === 0) return current;
-  const kept =
-    keepImages === undefined
-      ? current
-      : parseList(keepImages).filter((image) => current.includes(image));
-  return [...kept, ...added];
+  if (keepImages === undefined) return [...current, ...added];
+  const ordered = parseList(keepImages)
+    .map((image) => {
+      const position = /^new:(\d+)$/.exec(image);
+      if (position) return added[Number(position[1])];
+      return current.includes(image) ? image : undefined;
+    })
+    .filter(Boolean);
+  return [...new Set([...ordered, ...added])];
 };
 
 // Removes files saved during a request that then failed.

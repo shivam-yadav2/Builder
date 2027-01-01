@@ -2,8 +2,8 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import Layout from "@/layout/Layout";
 
 // Simple layout for text pages such as Privacy and Terms.
-const TextPage = ({ title, description, sections }) => {
-  usePageMeta(title, description);
+const TextPage = ({ page, title, sections }) => {
+  usePageMeta({ page });
   return (
     <Layout>
       <article className="mx-auto max-w-3xl px-4 py-12 leading-relaxed text-gray-700">

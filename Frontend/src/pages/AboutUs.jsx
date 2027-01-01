@@ -7,7 +7,7 @@ import { usePageMeta } from "@/hooks/usePageMeta";
 import ContactSection from "@/myComponents/home/ContactSection";
 
 const AboutUs = () => {
-  usePageMeta("About Us", "Who we are and what RSUS B2S Builders and Constructions offers.");
+  usePageMeta({ page: "about" });
   return (
     <Layout>
       <Content />

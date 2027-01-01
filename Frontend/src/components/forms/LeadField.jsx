@@ -4,7 +4,7 @@ const INPUT_TYPES = { phone: "tel", email: "email", number: "number", text: "tex
 const AUTOCOMPLETE = { name: "name", email: "email", number: "tel", phone: "tel" };
 
 const baseClass =
-  "w-full rounded-xl border-2 bg-gray-50 px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-500 transition-colors focus:bg-white focus:outline-none focus:ring-4 sm:py-3 sm:text-base";
+  "w-full rounded-xl border-2 bg-gray-50 px-3 py-3 text-base text-gray-900 placeholder:text-gray-600 transition-colors focus:bg-white focus:outline-none focus:ring-4";
 
 // A labelled input with its error message, connected for screen readers.
 const LeadField = ({ field, value, error, onChange }) => {

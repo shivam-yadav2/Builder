@@ -6,8 +6,6 @@ module.exports = createListingController({
   Model: Home,
   type: "Home",
   numberFields: [
-    "landArea",
-    "unitPrice",
     "rooms",
     "bedrooms",
     "kitchen",

@@ -9,21 +9,26 @@ const {
 const {
   optionalText,
   requireOneOf,
+  requirePositiveNumber,
   requireText,
 } = require("../utils/validate.utils.js");
 
 const STATUSES = ["Available", "Sold", "Pending"];
 const INTENTS = ["sale", "rent", "both"];
 
-const TEXT_FIELDS = [
-  "title",
-  "location",
-  "fullAddress",
-  "pincode",
-  "state",
-  "city",
-  "locality",
-];
+const REQUIRED_TEXT = ["title", "location", "city"];
+// Empty is fine for these, so a listing can go live with only the basics.
+const OPTIONAL_TEXT = {
+  fullAddress: 300,
+  pincode: 10,
+  state: 100,
+  locality: 200,
+  landmark: 200,
+  description: 5000,
+  seoTitle: 120,
+  seoDescription: 320,
+};
+const REQUIRED_NUMBERS = { landArea: "Area", unitPrice: "Price" };
 
 const readLocationLink = (value) => {
   const link = optionalText(value, "Location link", 1000);
@@ -40,17 +45,22 @@ const readLocationLink = (value) => {
 // ones such as isDelete. `numberFields` differ between homes and land.
 const readListing = (body, numberFields, isNew) => {
   const data = {};
-  for (const field of TEXT_FIELDS) {
+  for (const field of REQUIRED_TEXT) {
     if (isNew || body[field] !== undefined)
       data[field] = requireText(body[field], field, 300);
   }
-  for (const field of numberFields) {
-    if (body[field] !== undefined && body[field] !== "")
-      data[field] = body[field];
-  }
-  for (const field of ["description", "landmark"]) {
+  for (const [field, max] of Object.entries(OPTIONAL_TEXT)) {
     if (body[field] !== undefined)
-      data[field] = optionalText(body[field], field, 5000) ?? "";
+      data[field] = optionalText(body[field], field, max) ?? "";
+  }
+  for (const [field, label] of Object.entries(REQUIRED_NUMBERS)) {
+    if (isNew || body[field] !== undefined)
+      data[field] = requirePositiveNumber(body[field], label);
+  }
+  for (const field of numberFields) {
+    // An emptied box clears the saved number.
+    if (body[field] !== undefined)
+      data[field] = body[field] === "" ? undefined : body[field];
   }
   for (const field of ["nearby", "amenities"]) {
     if (body[field] !== undefined) data[field] = parseList(body[field]);
@@ -72,7 +82,7 @@ const readListing = (body, numberFields, isNew) => {
 const createListingController = ({
   Model,
   type,
-  numberFields,
+  numberFields = [],
   finish = (data) => data,
 }) => {
   const find = (filter) =>
@@ -90,13 +100,13 @@ const createListingController = ({
 
       const duplicate = await Model.exists({
         title: data.title,
-        fullAddress: data.fullAddress,
+        location: data.location,
         isDelete: false,
       });
       if (duplicate) {
         throw new ApiError(
           409,
-          "A listing with this title and address already exists"
+          "A listing with this title and location already exists"
         );
       }
       const listing = await Model.create(data);
