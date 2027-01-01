@@ -1,19 +1,24 @@
 const express = require("express");
 const {
+  getAdminAllProperties,
+  getCurrentAdmin,
   loginAdmin,
   logoutAdmin,
-  refreshAccessToken,
-  getAdminAllProperties,
   markPropertySold,
+  refreshAccessToken,
 } = require("../controllers/Admin.controller.js");
 const { verifyAdminJwt } = require("../middelware/adminAuth.middelware.js");
+const { loginLimiter } = require("../middelware/security.middelware.js");
 
 const router = express.Router();
 
-router.route("/login").post(loginAdmin);
-router.route("/logout").post(verifyAdminJwt, logoutAdmin);
-router.route("/refresh-token").post(refreshAccessToken);
-router.route("/get-all-properties").get(verifyAdminJwt, getAdminAllProperties);
-router.route("/mark-sold").post(verifyAdminJwt, markPropertySold);
+router.post("/login", loginLimiter, loginAdmin);
+router.post("/logout", logoutAdmin);
+router.post("/refresh-token", refreshAccessToken);
+
+router.use(verifyAdminJwt);
+router.get("/me", getCurrentAdmin);
+router.get("/get-all-properties", getAdminAllProperties);
+router.post("/mark-sold", markPropertySold);
 
 module.exports = router;

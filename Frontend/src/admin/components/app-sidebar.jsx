@@ -8,19 +8,16 @@ import {
   Wrench,
   Quote,
 } from "lucide-react";
-import { NavMain } from "@admin/components/nav-main";
 import { NavProjects } from "@admin/components/nav-projects";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
   SidebarRail,
-} from "@admin/components/ui/sidebar";
-import Cookies from "js-cookie";
-import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+} from "@/components/ui/sidebar";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import { fetchAllLeads } from "@admin/lib/leads";
 
 const data = {
   projects: [
@@ -76,54 +73,42 @@ const data = {
   ],
 };
 
-export function AppSidebar({ ...props }) {
-  const navigate = useNavigate();
-  const [newEnquiries, setNewEnquiries] = useState(0);
+export function AppSidebar({ onLogout, ...props }) {
+  const [newLeads, setNewLeads] = useState([]);
 
-  // Show a badge with the number of unhandled (New) general enquiries.
+  // Each enquiry page shows how many leads nobody has handled yet.
   useEffect(() => {
-    axios
-      .get(`${import.meta.env.VITE_API_BASE_URL}/api/v1/enquiry/get-enquiry`, {
-        headers: { Authorization: `Bearer ${Cookies.get("accessTokenAdmin")}` },
-      })
-      .then((res) => {
-        const list = res.data?.data || [];
-        const count = list.filter((e) => (e.status || "New") === "New").length;
-        setNewEnquiries(count);
-      })
-      .catch(() => {
-        /* ignore — badge just won't show */
-      });
+    let active = true;
+    fetchAllLeads().then(({ leads }) => active && setNewLeads(leads.filter((lead) => lead.isNew)));
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const enquiryItems = data.Enquiry.map((item) =>
-    item.url === "/dashboard/general_inquiry"
-      ? { ...item, badge: newEnquiries }
-      : item
-  );
-
-  const logout = () => {
-    const id = toast.loading("Logging Out ...");
-    Cookies.remove("accessTokenAdmin");
-    Cookies.remove("refreshToken");
-    setTimeout(() => {
-      navigate("/admin");
-      toast.success("Logged Out Successfully", { id });
-    }, 1000);
-  };
+  const enquiryItems = data.Enquiry.map((item) => ({
+    ...item,
+    badge: newLeads.filter((lead) => lead.path === item.url).length,
+  }));
 
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarContent>
-        <NavMain />
+        <SidebarGroup>
+          <img
+            src="/logo.png"
+            alt="RSUS B2S"
+            className="mx-auto h-auto w-full max-w-[160px] object-contain p-2 group-data-[collapsible=icon]:max-w-[40px] group-data-[collapsible=icon]:p-0"
+          />
+        </SidebarGroup>
         <NavProjects title="Dashboard" projects={data.projects} />
         <NavProjects title="Pages" projects={data.Pages} />
         <NavProjects title="Enquiries" projects={enquiryItems} />
       </SidebarContent>
       <SidebarFooter>
         <button
-          onClick={logout}
-          className="w-full bg-red-600 border flex text-white text-base sm:text-lg items-center justify-center font-semibold gap-2 rounded-md p-2 hover:bg-red-700 transition-colors min-h-[44px]"
+          type="button"
+          onClick={onLogout}
+          className="rounded-md bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 group-data-[collapsible=icon]:hidden"
         >
           Logout
         </button>

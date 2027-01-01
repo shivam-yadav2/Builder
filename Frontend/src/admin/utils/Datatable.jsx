@@ -4,8 +4,9 @@ import {
   useReactTable,
   getSortedRowModel,
   getFilteredRowModel,
+  getPaginationRowModel,
 } from "@tanstack/react-table";
-import { Input } from "@admin/components/ui/input";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -13,16 +14,16 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@admin/components/ui/table";
-import { useState } from "react";
-import { Button } from "@admin/components/ui/button";
+} from "@/components/ui/table";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuTrigger,
-} from "@admin/components/ui/dropdown-menu";
-import { useIsMobile } from "@admin/hooks/use-mobile";
+} from "@/components/ui/dropdown-menu";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 const ACTION_KEYS = new Set(["actions", "action"]);
 
@@ -37,12 +38,7 @@ function getHeaderLabel(column) {
   return column.id;
 }
 
-export function DataTable({
-  columns,
-  data,
-  filterColumnId,
-  filterPlaceholder = "Search...",
-}) {
+export function DataTable({ columns, data, filterColumnId, filterPlaceholder = "Search..." }) {
   const isMobile = useIsMobile();
   const [columnVisibility, setColumnVisibility] = useState({});
   const [sorting, setSorting] = useState([]);
@@ -56,6 +52,9 @@ export function DataTable({
     getSortedRowModel: getSortedRowModel(),
     onColumnFiltersChange: setColumnFilters,
     getFilteredRowModel: getFilteredRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    autoResetPageIndex: false,
+    initialState: { pagination: { pageSize: 20 } },
     onColumnVisibilityChange: setColumnVisibility,
     state: {
       sorting,
@@ -64,13 +63,16 @@ export function DataTable({
     },
   });
 
+  // Stay on a real page after rows are filtered or deleted.
+  const pageCount = table.getPageCount();
+  const { pageIndex } = table.getState().pagination;
+  useEffect(() => {
+    if (pageIndex > 0 && pageIndex >= pageCount) table.setPageIndex(Math.max(0, pageCount - 1));
+  }, [pageIndex, pageCount, table]);
+
   const resolvedFilterId =
     filterColumnId ??
-    (table.getColumn("title")
-      ? "title"
-      : table.getColumn("name")
-        ? "name"
-        : null);
+    (table.getColumn("title") ? "title" : table.getColumn("name") ? "name" : null);
   const filterColumn = resolvedFilterId ? table.getColumn(resolvedFilterId) : null;
   const rows = table.getRowModel().rows;
 
@@ -80,6 +82,7 @@ export function DataTable({
         {filterColumn && (
           <Input
             placeholder={filterPlaceholder}
+            aria-label={filterPlaceholder}
             value={filterColumn.getFilterValue() ?? ""}
             onChange={(event) => filterColumn.setFilterValue(event.target.value)}
             className="w-full sm:max-w-sm"
@@ -103,7 +106,7 @@ export function DataTable({
                   checked={column.getIsVisible()}
                   onCheckedChange={(value) => column.toggleVisibility(!!value)}
                 >
-                  {column.id}
+                  {getHeaderLabel(column)}
                 </DropdownMenuCheckboxItem>
               ))}
           </DropdownMenuContent>
@@ -118,24 +121,15 @@ export function DataTable({
               const dataCells = cells.filter((c) => !isActionsColumn(c.column));
               const actionCells = cells.filter((c) => isActionsColumn(c.column));
               return (
-                <div
-                  key={row.id}
-                  className="rounded-lg border bg-card p-4 shadow-sm"
-                >
+                <div key={row.id} className="rounded-lg border bg-card p-4 shadow-sm">
                   <dl className="space-y-2">
                     {dataCells.map((cell) => (
-                      <div
-                        key={cell.id}
-                        className="flex items-start justify-between gap-3 text-sm"
-                      >
+                      <div key={cell.id} className="flex items-start justify-between gap-3 text-sm">
                         <dt className="text-muted-foreground text-xs uppercase tracking-wide shrink-0 pt-1">
                           {getHeaderLabel(cell.column)}
                         </dt>
                         <dd className="text-right break-words font-medium">
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </dd>
                       </div>
                     ))}
@@ -144,10 +138,7 @@ export function DataTable({
                     <div className="mt-3 flex justify-end gap-2 border-t pt-3">
                       {actionCells.map((cell) => (
                         <div key={cell.id}>
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </div>
                       ))}
                     </div>
@@ -171,10 +162,7 @@ export function DataTable({
                     <TableHead key={header.id}>
                       {header.isPlaceholder
                         ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
+                        : flexRender(header.column.columnDef.header, header.getContext())}
                     </TableHead>
                   ))}
                 </TableRow>
@@ -183,32 +171,45 @@ export function DataTable({
             <TableBody>
               {rows.length ? (
                 rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    data-state={row.getIsSelected() && "selected"}
-                  >
+                  <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id}>
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
-                        )}
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     ))}
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell
-                    colSpan={columns?.length}
-                    className="h-24 text-center"
-                  >
+                  <TableCell colSpan={columns?.length} className="h-24 text-center">
                     No results.
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
+        </div>
+      )}
+
+      {pageCount > 1 && (
+        <div className="flex items-center justify-end gap-3 pt-4 text-sm text-gray-700">
+          Page {pageIndex + 1} of {pageCount}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.previousPage()}
+            disabled={!table.getCanPreviousPage()}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.nextPage()}
+            disabled={!table.getCanNextPage()}
+          >
+            Next
+          </Button>
         </div>
       )}
     </div>

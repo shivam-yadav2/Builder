@@ -1,20 +1,16 @@
+import { useEffect } from "react";
 import Lenis from "lenis";
-// import 'lenis/dist/lenis.css'
 
+// Smooth scrolling for the public site. It stays off for visitors who ask their
+// device for less motion, and is cleaned up when they leave these pages.
 const Smooth = ({ children }) => {
-    // Initialize Lenis
-    const lenis = new Lenis({
-        duration: 1.5
-    });
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const lenis = new Lenis({ duration: 1.5, autoRaf: true });
+    return () => lenis.destroy();
+  }, []);
 
-    // Use requestAnimationFrame to continuously update the scroll
-    function raf(time) {
-        lenis.raf(time);
-        requestAnimationFrame(raf);
-    }
-
-    requestAnimationFrame(raf);
-    return <div>{children}</div>;
+  return children;
 };
 
 export default Smooth;

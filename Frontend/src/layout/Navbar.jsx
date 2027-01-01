@@ -10,9 +10,15 @@ import {
   Sparkles,
   HardHat,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { NavLink } from "react-router-dom";
-import ConstructionEnquiry from "@/utils/ButtonCustom";
+import ConstructionEnquiry from "@/components/common/ConstructionEnquiry";
 
 const navigationItems = [
   { path: "/", label: "Home", icon: Home },
@@ -36,9 +42,7 @@ export default function Navbar() {
   return (
     <nav
       className={`sticky top-0 z-50 transition-all duration-300 ${
-        isScrolled
-          ? "bg-[#004e2e]/95 shadow-lg backdrop-blur-md"
-          : "bg-[#004e2e]"
+        isScrolled ? "bg-[#004e2e]/95 shadow-lg backdrop-blur-md" : "bg-[#004e2e]"
       }`}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 lg:h-20 lg:px-6">
@@ -81,16 +85,18 @@ export default function Navbar() {
 
           {/* Mobile / tablet menu */}
           <Sheet open={isOpen} onOpenChange={setIsOpen}>
-            <SheetTrigger className="xl:hidden">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20">
+            <SheetTrigger aria-label="Open menu" className="xl:hidden">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20">
                 <Menu className="h-6 w-6" />
-              </div>
+              </span>
             </SheetTrigger>
 
             <SheetContent
               side="right"
               className="w-[80vw] max-w-xs border-l-0 bg-[#004e2e] p-0 text-white"
             >
+              <SheetTitle className="sr-only">Menu</SheetTitle>
+              <SheetDescription className="sr-only">Website pages</SheetDescription>
               <div className="flex h-full flex-col">
                 {/* Header */}
                 <div className="border-b border-white/10 px-6 pb-5 pt-8 text-center">

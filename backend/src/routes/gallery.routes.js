@@ -1,37 +1,24 @@
-const express = require('express');
-const router = express.Router();
+const express = require("express");
 const {
-    createGallery,
-    getAllGallery,
-    getGalleryById,
-    updateGallery,
-    deleteGallery,
-} = require('../controllers/gallery.controller.js');
+  createGallery,
+  deleteGallery,
+  getAllGallery,
+  getGalleryById,
+  updateGallery,
+} = require("../controllers/gallery.controller.js");
+const { verifyAdminJwt } = require("../middelware/adminAuth.middelware.js");
+const { adminUpload } = require("../middelware/multer.middelware.js");
 
-const { upload } = require("../middelware/multer.middelware.js");
-const { verifyAdminJwt } = require('../middelware/adminAuth.middelware.js');
+const router = express.Router();
+const media = adminUpload([{ name: "images", maxCount: 15 }], {
+  allowVideo: true,
+});
 
-// Create gallery item (Admin only)
-router.route('/add').post(
-    upload.fields([{ name: 'images', maxCount: 15 }]),
-    verifyAdminJwt,
-    createGallery
-);
+router.get("/get-all", getAllGallery);
+router.post("/get-by-id", getGalleryById);
 
-// Update gallery item (Admin only)
-router.route('/update').post(
-    upload.fields([{ name: 'images', maxCount: 15 }]),
-    verifyAdminJwt,
-    updateGallery
-);
-
-// Get all gallery items (Public)
-router.route('/get-all').get(getAllGallery);
-
-// Get gallery item by ID (Public)
-router.route('/get-by-id').post(getGalleryById);
-
-// Delete gallery item (Admin only)
-router.route('/delete').post(verifyAdminJwt, deleteGallery);
+router.post("/add", media, createGallery);
+router.post("/update", media, updateGallery);
+router.post("/delete", verifyAdminJwt, deleteGallery);
 
 module.exports = router;

@@ -1,15 +1,10 @@
+import FieldLabel from "@admin/components/FieldLabel";
 import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
 import { motion, AnimatePresence } from "framer-motion";
-import axios from "axios"; // Add axios
-import FormData from "form-data"; // Add form-data
 
 import {
-  MapPin,
-  Image as ImageIcon,
-  Video,
   Home,
   LandPlot,
   DollarSign,
@@ -22,77 +17,87 @@ import {
   Loader2,
   Upload,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@admin/components/ui/card";
-import { Button } from "@admin/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@admin/components/ui/select";
-import { Label } from "@admin/components/ui/label";
-import { Input } from "@admin/components/ui/input";
-import { Textarea } from "@admin/components/ui/textarea";
-import { Checkbox } from "@admin/components/ui/checkbox";
-import { Progress } from "@admin/components/ui/progress";
-// import DashboardLayout from "@admin/layout/DashboardLayout";
-import Cookies from "js-cookie";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { z } from "zod";
+import adminApi, { errorMessage } from "@admin/lib/api";
+import { formatFullINR } from "@/lib/price";
 import { useNavigate } from "react-router-dom";
-import Layout from "@admin/layout/Layout";
 
-// Zod schema for validation (unchanged)
-const commonSchema = z.object({
-  propertyName: z.string().min(1, "Property name is required"),
-  location: z.string().min(1, "Location is required"),
-  description: z.string().min(1, "Description is required"),
-  fullAddress: z.string().min(1, "Address is required"),
+const MAX_IMAGES = 15;
+
+const text = (label) => z.string().trim().min(1, `${label} is required`);
+const number = (label) => z.number({ error: `${label} is required` });
+const positive = (label) => number(label).positive(`${label} must be more than 0`);
+const count = (label, min = 0) =>
+  number(label).int(`${label} must be a whole number`).min(min, `${label} must be at least ${min}`);
+
+const commonFields = {
+  propertyName: text("Property name"),
+  location: text("Location"),
+  description: text("Description"),
+  fullAddress: text("Address"),
   pincode: z.string().regex(/^\d{6}$/, "Pincode must be 6 digits"),
-  state: z.string().min(1, "State is required"),
-  city: z.string().min(1, "City is required"),
-  locality: z.string().min(1, "Locality is required"),
+  state: text("State"),
+  city: text("City"),
+  locality: text("Locality"),
   landmark: z.string().optional(),
-  locationLink: z.string().url("Invalid URL").optional(),
-  landArea: z.number().positive("Land area must be positive"),
-  perUnitPrice: z.number().positive("Price must be positive"),
+  locationLink: z
+    .string()
+    .trim()
+    .refine(
+      (link) => !link || /^https?:\/\/\S+$/i.test(link),
+      "Enter a full link starting with https://"
+    ),
+  landArea: positive("Land area"),
+  price: positive("Price"),
   propertyIntent: z.enum(["sale", "rent", "both"]),
-  nearby: z.array(z.string()).optional(),
-  images: z.any().optional(),
-  // video: z.any().optional(),
-});
+  nearby: z.array(z.string()),
+  images: z
+    .any()
+    .refine((files) => files?.length > 0, "Add at least one photo")
+    .refine((files) => !files || files.length <= MAX_IMAGES, `Add at most ${MAX_IMAGES} photos`),
+};
 
-const houseSchema = commonSchema.extend({
-  propertyType: z.enum(["house"]),
+const landSchema = z.object({ ...commonFields, propertyType: z.literal("land") });
+const houseSchema = z.object({
+  ...commonFields,
+  propertyType: z.literal("house"),
   purpose: z.enum(["residencial", "commercial"]),
-  rooms: z.number().min(1, "At least 1 room required"),
-  bedrooms: z.number().min(0, "Bedrooms cannot be negative"),
-  kitchen: z.number().min(0, "Kitchens cannot be negative"),
-  floors: z.number().min(1, "At least 1 floor required"),
-  bathrooms: z.number().min(1, "At least 1 bathroom required"),
-  areas: z.number().positive("Area must be positive"),
-  parking: z.number().min(0, "Parking cannot be negative"),
-  buildYear: z.number().min(1900, "Invalid year"),
-  amenities: z.array(z.string()).optional(),
+  rooms: count("Rooms", 1),
+  bedrooms: count("Bedrooms"),
+  kitchen: count("Kitchens"),
+  floors: count("Floors", 1),
+  bathrooms: count("Bathrooms", 1),
+  areas: positive("Carpet area"),
+  parking: count("Parking slots"),
+  buildYear: count("Build year", 1900),
+  amenities: z.array(z.string()),
 });
 
-const landSchema = commonSchema.extend({
-  propertyType: z.enum(["land"]),
-});
+// Picks the right rules from propertyType, so each field shows its own message.
+const schema = z.discriminatedUnion("propertyType", [houseSchema, landSchema]);
 
-const schema = z.union([houseSchema, landSchema]);
+const EMPTY_TEXT = Object.fromEntries(
+  [
+    "propertyName",
+    "location",
+    "description",
+    "fullAddress",
+    "pincode",
+    "state",
+    "city",
+    "locality",
+    "landmark",
+    "locationLink",
+  ].map((name) => [name, ""])
+);
 
 // ---- Small UI helpers to keep the form readable & consistent ----
-
-// Label with optional required marker (*) and a small grey hint line.
-const FieldLabel = ({ children, required, hint }) => (
-  <div className="mb-1">
-    <Label className="text-sm font-medium text-gray-800">
-      {children}
-      {required && <span className="ml-0.5 text-red-500">*</span>}
-    </Label>
-    {hint && <p className="mt-0.5 text-xs text-gray-500">{hint}</p>}
-  </div>
-);
 
 // Inline field error message.
 const FieldError = ({ error }) =>
@@ -105,9 +110,7 @@ const NoteBox = ({ children, tone = "blue" }) => {
     amber: "bg-amber-50 border-amber-200 text-amber-800",
   };
   return (
-    <div
-      className={`flex gap-2 rounded-lg border p-3 text-sm ${tones[tone]}`}
-    >
+    <div className={`flex gap-2 rounded-lg border p-3 text-sm ${tones[tone]}`}>
       <Info className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="space-y-1">{children}</div>
     </div>
@@ -136,6 +139,8 @@ const AddProperty = () => {
   } = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
+      ...EMPTY_TEXT,
+      parking: 0,
       nearby: [],
       amenities: [],
       propertyType: "",
@@ -160,103 +165,60 @@ const AddProperty = () => {
     });
   };
 
-  // Live preview of total = land area × unit price (for the details step).
+  // Land is priced per sq ft, so show the total. Homes are priced as a whole.
   const watchedArea = watch("landArea");
-  const watchedUnitPrice = watch("perUnitPrice");
+  const watchedUnitPrice = watch("price");
   const watchedImages = watch("images");
   const livePrice =
-    Number.isFinite(watchedArea) && Number.isFinite(watchedUnitPrice)
+    propertyType === "land" && Number.isFinite(watchedArea) && Number.isFinite(watchedUnitPrice)
       ? watchedArea * watchedUnitPrice
       : null;
   const imageCount = watchedImages?.length || 0;
 
   const onSubmit = async (data) => {
-    console.log("Form Data:", data); // Log form data for debugging
-    // Guard the image count client-side so the user gets a clear message
-    // instead of a server-side upload rejection.
-    if (data.images?.length > 15) {
-      setApiError("You can upload a maximum of 15 images.");
-      return;
-    }
+    setApiError(null);
+    setSubmitting(true);
+    const isHouse = data.propertyType === "house";
+
+    const values = {
+      title: data.propertyName,
+      description: data.description,
+      location: data.location,
+      fullAddress: data.fullAddress,
+      pincode: data.pincode,
+      state: data.state,
+      city: data.city,
+      locality: data.locality,
+      landmark: data.landmark,
+      locationLink: data.locationLink,
+      landArea: data.landArea,
+      unitPrice: data.price,
+      status: "Available",
+      propertyType: data.propertyIntent,
+      nearby: JSON.stringify(data.nearby),
+      ...(isHouse && {
+        rooms: data.rooms,
+        bedrooms: data.bedrooms,
+        kitchen: data.kitchen,
+        bathrooms: data.bathrooms,
+        floor: data.floors,
+        parkingSlots: data.parking,
+        carpetArea: data.areas,
+        buildYear: data.buildYear,
+        propertyFor: data.purpose,
+        amenities: JSON.stringify(data.amenities),
+      }),
+    };
+    const formData = new FormData();
+    Object.entries(values).forEach(([key, value]) => formData.append(key, value ?? ""));
+    Array.from(data.images).forEach((file) => formData.append("images", file));
+
     try {
-      setApiError(null); // Clear previous errors
-      setSubmitting(true);
-      const formData = new FormData();
-
-      // Common fields mapping
-      formData.append("title", data.propertyName);
-      formData.append("description", data.description);
-      formData.append("location", data.location);
-      formData.append("fullAddress", data.fullAddress);
-      formData.append("pincode", data.pincode);
-      formData.append("state", data.state);
-      formData.append("city", data.city);
-      formData.append("locality", data.locality);
-      formData.append("landmark", data.landmark || "");
-      formData.append("landArea", data.landArea.toString());
-      formData.append("unitPrice", data.perUnitPrice.toString());
-      formData.append("status", "Available");
-      formData.append("propertyType", data.propertyIntent);
-
-      // Handle nearby and amenities (convert arrays to comma-separated strings if needed)
-      if (data.nearby?.length) formData.append("nearby", data.nearby.join(","));
-      if (data.amenities?.length)
-        formData.append("amenities", data.amenities.join(","));
-
-      // Handle file uploads
-      if (data.images?.length) {
-        Array.from(data.images).forEach((file, index) => {
-          formData.append("images", file);
-        });
-      }
-      // if (data.video) {
-      //   formData.append("video", data.video);
-      // }
-
-      // House-specific fields
-      if (data.propertyType === "house") {
-        formData.append("rooms", data.rooms.toString());
-        formData.append("bedrooms", data.bedrooms.toString());
-        formData.append("kitchen", data.kitchen.toString());
-        formData.append("bathrooms", data.bathrooms.toString());
-        formData.append("floor", data.floors.toString());
-        formData.append("park", data.parking > 0 ? "true" : "false");
-        formData.append("buildYear", data.buildYear.toString());
-        formData.append("propertyFor", purpose.toString());
-        formData.append(
-          "totalPrice",
-          (data.landArea * data.perUnitPrice).toString()
-        ); // Calculate total price
-      }
-
-      const config = {
-        method: "post",
-        maxBodyLength: Infinity,
-        url:
-          data.propertyType === "house"
-            ? `${import.meta.env.VITE_API_BASE_URL}/api/v1/home/add-home`
-            : `${import.meta.env.VITE_API_BASE_URL}/api/v1/land/add-land`,
-        headers: {
-          Authorization: `Bearer ${Cookies.get("accessTokenAdmin")}`,
-          "Content-Type": "multipart/form-data",
-          Accept: "application/json",
-        },
-        data: formData,
-      };
-
-      // Make API request
-      const response = await axios.request(config);
-      console.log("API Response:", JSON.stringify(response.data));
-      setStep(6); // Move to success step
-      setTimeout(() => {
-        navigate("/dashboard/all_property"); // Redirect to My Properties after 1 second
-      }, 1000);
+      await adminApi.post(isHouse ? "/home/add-home" : "/land/add-land", formData);
+      setStep(6);
+      setTimeout(() => navigate("/dashboard/all_property"), 1000);
     } catch (error) {
-      console.error("API Error:", error);
-      setApiError(
-        error.response?.data?.message ||
-          "Failed to submit property. Please try again."
-      );
+      setApiError(errorMessage(error, "The property was not added. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -267,22 +229,8 @@ const AddProperty = () => {
     setApiError("Please fix the highlighted fields before submitting.");
   };
 
-  const nearbyOptions = [
-    "Police Station",
-    "School",
-    "Hospital",
-    "Grocery Market",
-    "Mall",
-    "Park",
-  ];
-  const amenitiesOptions = [
-    "Pool",
-    "Gym",
-    "Lift",
-    "Garden",
-    "Clubhouse",
-    "Security",
-  ];
+  const nearbyOptions = ["Police Station", "School", "Hospital", "Grocery Market", "Mall", "Park"];
+  const amenitiesOptions = ["Pool", "Gym", "Lift", "Garden", "Clubhouse", "Security"];
 
   // Friendly label for the current selection, shown as a recap chip on later steps.
   const selectionSummary = () => {
@@ -305,9 +253,8 @@ const AddProperty = () => {
             className="space-y-4"
           >
             <CardTitle>Is the property for sale, rent, or both?</CardTitle>
-            <p className="text-sm text-gray-500">
-              Pick how this property will be listed. You can change it by going
-              back.
+            <p className="text-sm text-gray-600">
+              Pick how this property will be listed. You can change it by going back.
             </p>
             <div className="flex flex-col gap-4 sm:flex-row">
               <Button
@@ -359,12 +306,9 @@ const AddProperty = () => {
             exit={{ opacity: 0, y: -50 }}
             className="space-y-4"
           >
-            <CardTitle>
-              Is the property a house/building or a land plot?
-            </CardTitle>
-            <p className="text-sm text-gray-500">
-              Houses ask for extra details (rooms, amenities, etc.). Land plots
-              keep it short.
+            <CardTitle>Is the property a house/building or a land plot?</CardTitle>
+            <p className="text-sm text-gray-600">
+              Houses ask for extra details (rooms, amenities, etc.). Land plots keep it short.
             </p>
             <div className="flex flex-col gap-4 sm:flex-row">
               <Button
@@ -400,9 +344,7 @@ const AddProperty = () => {
             exit={{ opacity: 0, y: -50 }}
             className="space-y-4"
           >
-            <CardTitle>
-              Is the house for residential or commercial use?
-            </CardTitle>
+            <CardTitle>Is the house for residential or commercial use?</CardTitle>
             <div className="flex flex-col gap-4 sm:flex-row">
               <Button
                 variant={purpose === "residencial" ? "default" : "outline"}
@@ -427,9 +369,7 @@ const AddProperty = () => {
                 <Building2 className="mr-2 h-4 w-4" /> Commercial
               </Button>
             </div>
-            {errors.purpose && (
-              <p className="text-red-500">{errors.purpose.message}</p>
-            )}
+            {errors.purpose && <p className="text-red-500">{errors.purpose.message}</p>}
           </motion.div>
         );
       case 4:
@@ -442,10 +382,7 @@ const AddProperty = () => {
           >
             <CardTitle>Confirm Your Selections</CardTitle>
             <p>
-              You’re adding a{" "}
-              {propertyType === "house"
-                ? `house for ${purpose} use`
-                : "land plot"}{" "}
+              You’re adding a {propertyType === "house" ? `house for ${purpose} use` : "land plot"}{" "}
               for {propertyIntent}.
             </p>
             <NoteBox tone="blue">
@@ -473,16 +410,15 @@ const AddProperty = () => {
                   ? `Add ${purpose} House Details`
                   : "Add Land Plot Details"}
               </CardTitle>
-              <p className="text-sm text-gray-500">
-                Fields marked <span className="text-red-500">*</span> are
-                required.
+              <p className="text-sm text-gray-600">
+                Fields marked <span className="text-red-500">*</span> are required.
               </p>
             </div>
 
             <NoteBox tone="amber">
               <p>
-                Use real, accurate details — this is exactly what buyers see on
-                the public site. Add good quality photos for more enquiries.
+                Use real, accurate details — this is exactly what buyers see on the public site. Add
+                good quality photos for more enquiries.
               </p>
             </NoteBox>
 
@@ -492,10 +428,7 @@ const AddProperty = () => {
               </div>
             )}
 
-            <form
-              onSubmit={handleSubmit(onSubmit, onInvalid)}
-              className="space-y-6"
-            >
+            <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6">
               {/* ---- Basic Info ---- */}
               <div>
                 <h3 className="mb-3 border-b pb-2 text-base font-semibold text-gray-900">
@@ -503,33 +436,46 @@ const AddProperty = () => {
                 </h3>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
-                    <FieldLabel required hint="Public title buyers will see">
+                    <FieldLabel
+                      htmlFor="field-propertyName"
+                      required
+                      hint="Public title buyers will see"
+                    >
                       Property Name
                     </FieldLabel>
                     <Controller
                       name="propertyName"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., Sunshine Villa" />
+                        <Input
+                          {...field}
+                          id={`field-${field.name}`}
+                          placeholder="e.g., Sunshine Villa"
+                        />
                       )}
                     />
                     <FieldError error={errors.propertyName} />
                   </div>
                   <div>
-                    <FieldLabel required hint="Short area / road name">
+                    <FieldLabel htmlFor="field-location" required hint="Short area / road name">
                       Location
                     </FieldLabel>
                     <Controller
                       name="location"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., Near Main Road" />
+                        <Input
+                          {...field}
+                          id={`field-${field.name}`}
+                          placeholder="e.g., Near Main Road"
+                        />
                       )}
                     />
                     <FieldError error={errors.location} />
                   </div>
                   <div className="md:col-span-2">
                     <FieldLabel
+                      htmlFor="field-description"
                       required
                       hint="Highlight what makes this property attractive — condition, view, connectivity, etc."
                     >
@@ -541,6 +487,7 @@ const AddProperty = () => {
                       render={({ field }) => (
                         <Textarea
                           {...field}
+                          id={`field-${field.name}`}
                           rows={4}
                           placeholder="Describe the property"
                         />
@@ -558,18 +505,24 @@ const AddProperty = () => {
                 </h3>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
-                    <FieldLabel required>Full Address</FieldLabel>
+                    <FieldLabel htmlFor="field-fullAddress" required>
+                      Full Address
+                    </FieldLabel>
                     <Controller
                       name="fullAddress"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., 123 Main St" />
+                        <Input
+                          {...field}
+                          id={`field-${field.name}`}
+                          placeholder="e.g., 12 Main Road, Triveni Nagar"
+                        />
                       )}
                     />
                     <FieldError error={errors.fullAddress} />
                   </div>
                   <div>
-                    <FieldLabel required hint="6-digit Indian pincode">
+                    <FieldLabel htmlFor="field-pincode" required hint="6-digit Indian pincode">
                       Pincode
                     </FieldLabel>
                     <Controller
@@ -578,61 +531,86 @@ const AddProperty = () => {
                       render={({ field }) => (
                         <Input
                           {...field}
+                          id={`field-${field.name}`}
                           maxLength={6}
                           inputMode="numeric"
-                          placeholder="e.g., 123456"
+                          placeholder="e.g., 226020"
                         />
                       )}
                     />
                     <FieldError error={errors.pincode} />
                   </div>
                   <div>
-                    <FieldLabel required>State</FieldLabel>
+                    <FieldLabel htmlFor="field-state" required>
+                      State
+                    </FieldLabel>
                     <Controller
                       name="state"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., California" />
+                        <Input
+                          {...field}
+                          id={`field-${field.name}`}
+                          placeholder="e.g., Uttar Pradesh"
+                        />
                       )}
                     />
                     <FieldError error={errors.state} />
                   </div>
                   <div>
-                    <FieldLabel required>City</FieldLabel>
+                    <FieldLabel htmlFor="field-city" required>
+                      City
+                    </FieldLabel>
                     <Controller
                       name="city"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., Los Angeles" />
+                        <Input {...field} id={`field-${field.name}`} placeholder="e.g., Lucknow" />
                       )}
                     />
                     <FieldError error={errors.city} />
                   </div>
                   <div>
-                    <FieldLabel required>Locality</FieldLabel>
+                    <FieldLabel htmlFor="field-locality" required>
+                      Locality
+                    </FieldLabel>
                     <Controller
                       name="locality"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., Downtown" />
+                        <Input
+                          {...field}
+                          id={`field-${field.name}`}
+                          placeholder="e.g., Triveni Nagar"
+                        />
                       )}
                     />
                     <FieldError error={errors.locality} />
                   </div>
                   <div>
-                    <FieldLabel hint="A well-known point nearby (optional)">
+                    <FieldLabel
+                      htmlFor="field-landmark"
+                      hint="A well-known point nearby (optional)"
+                    >
                       Landmark
                     </FieldLabel>
                     <Controller
                       name="landmark"
                       control={control}
                       render={({ field }) => (
-                        <Input {...field} placeholder="e.g., Near City Mall" />
+                        <Input
+                          {...field}
+                          id={`field-${field.name}`}
+                          placeholder="e.g., Near City Mall"
+                        />
                       )}
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <FieldLabel hint="Paste a Google Maps link so buyers find it easily (optional)">
+                    <FieldLabel
+                      htmlFor="field-locationLink"
+                      hint="Paste a Google Maps link so buyers find it easily (optional)"
+                    >
                       Location Link
                     </FieldLabel>
                     <Controller
@@ -641,6 +619,7 @@ const AddProperty = () => {
                       render={({ field }) => (
                         <Input
                           {...field}
+                          id={`field-${field.name}`}
                           placeholder="e.g., https://maps.google.com/..."
                         />
                       )}
@@ -657,7 +636,11 @@ const AddProperty = () => {
                 </h3>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
-                    <FieldLabel required hint="Total plot size in square feet">
+                    <FieldLabel
+                      htmlFor="field-landArea"
+                      required
+                      hint="Total plot size in square feet"
+                    >
                       Land Area (sq.ft)
                     </FieldLabel>
                     <Controller
@@ -667,12 +650,11 @@ const AddProperty = () => {
                         <Input
                           type="number"
                           {...field}
+                          id={`field-${field.name}`}
                           value={numberValue(field.value)}
                           onChange={(e) =>
                             field.onChange(
-                              e.target.value === ""
-                                ? undefined
-                                : Number(e.target.value)
+                              e.target.value === "" ? undefined : Number(e.target.value)
                             )
                           }
                           placeholder="e.g., 1000"
@@ -683,44 +665,42 @@ const AddProperty = () => {
                   </div>
                   <div>
                     <FieldLabel
+                      htmlFor="field-price"
                       required
                       hint={
                         propertyType === "house"
-                          ? "Price per sq.ft"
-                          : "Price per sq.ft of the plot"
+                          ? "Full asking price in ₹, not per sq ft"
+                          : "Price per sq ft in ₹"
                       }
                     >
-                      {propertyType === "house"
-                        ? "Total Price"
-                        : "Per Unit Price"}
+                      {propertyType === "house" ? "Total Price" : "Price per sq ft"}
                     </FieldLabel>
                     <Controller
-                      name="perUnitPrice"
+                      name="price"
                       control={control}
                       render={({ field }) => (
                         <Input
                           type="number"
                           {...field}
+                          id={`field-${field.name}`}
                           value={numberValue(field.value)}
                           onChange={(e) =>
                             field.onChange(
-                              e.target.value === ""
-                                ? undefined
-                                : Number(e.target.value)
+                              e.target.value === "" ? undefined : Number(e.target.value)
                             )
                           }
-                          placeholder="e.g., 5000"
+                          placeholder={propertyType === "house" ? "e.g., 5000000" : "e.g., 1500"}
                         />
                       )}
                     />
-                    <FieldError error={errors.perUnitPrice} />
+                    <FieldError error={errors.price} />
                   </div>
                 </div>
                 {livePrice !== null && (
                   <p className="mt-2 text-sm text-gray-600">
                     Estimated total{" "}
                     <span className="font-semibold text-gray-900">
-                      (area × price): ₹{livePrice.toLocaleString("en-IN")}
+                      (area × price): {formatFullINR(livePrice)}
                     </span>
                   </p>
                 )}
@@ -728,12 +708,9 @@ const AddProperty = () => {
 
               {/* ---- Nearby ---- */}
               <div>
-                <h3 className="mb-1 text-base font-semibold text-gray-900">
-                  What is Nearby?
-                </h3>
-                <p className="mb-3 text-xs text-gray-500">
-                  Tick everything within easy reach — it helps the listing rank
-                  with buyers.
+                <h3 className="mb-1 text-base font-semibold text-gray-900">What is Nearby?</h3>
+                <p className="mb-3 text-xs text-gray-600">
+                  Tick everything within easy reach — it helps the listing rank with buyers.
                 </p>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {nearbyOptions.map((option) => (
@@ -768,7 +745,7 @@ const AddProperty = () => {
                   </h3>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                      <FieldLabel required hint="Total number of rooms">
+                      <FieldLabel htmlFor="field-rooms" required hint="Total number of rooms">
                         Rooms
                       </FieldLabel>
                       <Controller
@@ -778,12 +755,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 4"
@@ -793,7 +769,9 @@ const AddProperty = () => {
                       <FieldError error={errors.rooms} />
                     </div>
                     <div>
-                      <FieldLabel required>Bedrooms</FieldLabel>
+                      <FieldLabel htmlFor="field-bedrooms" required>
+                        Bedrooms
+                      </FieldLabel>
                       <Controller
                         name="bedrooms"
                         control={control}
@@ -801,12 +779,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 3"
@@ -816,7 +793,9 @@ const AddProperty = () => {
                       <FieldError error={errors.bedrooms} />
                     </div>
                     <div>
-                      <FieldLabel required>Kitchen</FieldLabel>
+                      <FieldLabel htmlFor="field-kitchen" required>
+                        Kitchen
+                      </FieldLabel>
                       <Controller
                         name="kitchen"
                         control={control}
@@ -824,12 +803,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 1"
@@ -839,7 +817,9 @@ const AddProperty = () => {
                       <FieldError error={errors.kitchen} />
                     </div>
                     <div>
-                      <FieldLabel required>Floors</FieldLabel>
+                      <FieldLabel htmlFor="field-floors" required>
+                        Floors
+                      </FieldLabel>
                       <Controller
                         name="floors"
                         control={control}
@@ -847,12 +827,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 2"
@@ -862,7 +841,9 @@ const AddProperty = () => {
                       <FieldError error={errors.floors} />
                     </div>
                     <div>
-                      <FieldLabel required>Bathrooms</FieldLabel>
+                      <FieldLabel htmlFor="field-bathrooms" required>
+                        Bathrooms
+                      </FieldLabel>
                       <Controller
                         name="bathrooms"
                         control={control}
@@ -870,12 +851,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 2"
@@ -885,7 +865,7 @@ const AddProperty = () => {
                       <FieldError error={errors.bathrooms} />
                     </div>
                     <div>
-                      <FieldLabel required hint="Built-up usable area">
+                      <FieldLabel htmlFor="field-areas" required hint="Built-up usable area">
                         Carpet Area (sq.ft)
                       </FieldLabel>
                       <Controller
@@ -895,12 +875,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 1200"
@@ -910,7 +889,7 @@ const AddProperty = () => {
                       <FieldError error={errors.areas} />
                     </div>
                     <div>
-                      <FieldLabel hint="Enter 0 if none">
+                      <FieldLabel htmlFor="field-parking" hint="Enter 0 if none">
                         Parking Slots
                       </FieldLabel>
                       <Controller
@@ -920,12 +899,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 1"
@@ -935,7 +913,7 @@ const AddProperty = () => {
                       <FieldError error={errors.parking} />
                     </div>
                     <div>
-                      <FieldLabel required hint="Year of construction">
+                      <FieldLabel htmlFor="field-buildYear" required hint="Year of construction">
                         Build Year
                       </FieldLabel>
                       <Controller
@@ -945,12 +923,11 @@ const AddProperty = () => {
                           <Input
                             type="number"
                             {...field}
+                            id={`field-${field.name}`}
                             value={numberValue(field.value)}
                             onChange={(e) =>
                               field.onChange(
-                                e.target.value === ""
-                                  ? undefined
-                                  : Number(e.target.value)
+                                e.target.value === "" ? undefined : Number(e.target.value)
                               )
                             }
                             placeholder="e.g., 2020"
@@ -960,10 +937,8 @@ const AddProperty = () => {
                       <FieldError error={errors.buildYear} />
                     </div>
                     <div className="md:col-span-2">
-                      <h4 className="mb-1 text-sm font-semibold text-gray-900">
-                        Amenities
-                      </h4>
-                      <p className="mb-3 text-xs text-gray-500">
+                      <h4 className="mb-1 text-sm font-semibold text-gray-900">Amenities</h4>
+                      <p className="mb-3 text-xs text-gray-600">
                         Select all facilities available at the property.
                       </p>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -996,11 +971,13 @@ const AddProperty = () => {
 
               {/* ---- File Uploads ---- */}
               <div>
-                <h3 className="mb-3 border-b pb-2 text-base font-semibold text-gray-900">
-                  Photos
-                </h3>
+                <h3 className="mb-3 border-b pb-2 text-base font-semibold text-gray-900">Photos</h3>
                 <div>
-                  <FieldLabel hint="Upload up to 15 clear photos (JPG/PNG). The first one is used as the cover.">
+                  <FieldLabel
+                    htmlFor="field-images"
+                    required
+                    hint="Upload 1 to 15 clear photos (JPG, PNG or WebP, 10 MB each). The first one is used as the cover."
+                  >
                     Images
                   </FieldLabel>
                   <Controller
@@ -1008,6 +985,7 @@ const AddProperty = () => {
                     control={control}
                     render={({ field }) => (
                       <Input
+                        id="field-images"
                         type="file"
                         multiple
                         accept="image/*"
@@ -1015,11 +993,11 @@ const AddProperty = () => {
                       />
                     )}
                   />
+                  <FieldError error={errors.images} />
                   {imageCount > 0 && (
-                    <p className="mt-2 flex items-center gap-1.5 text-sm text-green-600">
+                    <p className="mt-2 flex items-center gap-1.5 text-sm text-green-700">
                       <CheckCircle2 className="h-4 w-4" />
-                      {imageCount} {imageCount === 1 ? "image" : "images"}{" "}
-                      selected
+                      {imageCount} {imageCount === 1 ? "image" : "images"} selected
                     </p>
                   )}
                 </div>
@@ -1037,8 +1015,7 @@ const AddProperty = () => {
                 <Button type="submit" disabled={submitting}>
                   {submitting ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}
-                      Submitting...
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...
                     </>
                   ) : (
                     <>
@@ -1076,7 +1053,9 @@ const AddProperty = () => {
         <Card className="w-full max-w-7xl">
           <CardHeader className="space-y-3">
             <div className="flex items-center justify-between gap-4">
-              <CardTitle>Add a New Property</CardTitle>
+              <CardTitle>
+                <h1>Add a New Property</h1>
+              </CardTitle>
               {/* Global Back button (hidden on success step) */}
               {step !== 6 && history.length > 0 && (
                 <Button
@@ -1106,10 +1085,8 @@ const AddProperty = () => {
             )}
 
             <div className="space-y-1">
-              <Progress value={(step / 6) * 100} className="w-full" />
-              <p className="text-right text-xs text-gray-500">
-                Step {step} of 6
-              </p>
+              <Progress aria-label="Form progress" value={(step / 6) * 100} className="w-full" />
+              <p className="text-right text-xs text-gray-600">Step {step} of 6</p>
             </div>
           </CardHeader>
           <CardContent>

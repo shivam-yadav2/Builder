@@ -1,36 +1,17 @@
 const express = require("express");
-const {
-  createLand,
-  getAllLands,
-  getLandById,
-  deleteLand,
-  updateLand,
-  getLandsByStatus,
-} = require("../controllers/land.controller.js");
-
-const { upload } = require("../middelware/multer.middelware.js");
+const controller = require("../controllers/land.controller.js");
 const { verifyAdminJwt } = require("../middelware/adminAuth.middelware.js");
+const { adminUpload } = require("../middelware/multer.middelware.js");
 
 const router = express.Router();
+const images = [{ name: "images", maxCount: 15 }];
 
-router
-  .route("/add-land")
-  .post(
-    upload.fields([{ name: "images", maxCount: 15 }]),
-    verifyAdminJwt,
-    createLand
-  );
-router
-  .route("/update-land")
-  .post(
-    upload.fields([{ name: "images", maxCount: 15 }]),
-    verifyAdminJwt,
-    updateLand
-  );
+router.get("/get-land", controller.list);
+router.get("/get-land-status", controller.listByStatus);
+router.post("/land-detail", controller.detail);
 
-router.route("/get-land").get(getAllLands);
-router.route("/get-land-status").get(getLandsByStatus);
-router.route("/land-detail").post(getLandById);
-router.route("/delete-land").post(verifyAdminJwt, deleteLand);
+router.post("/add-land", adminUpload(images), controller.create);
+router.post("/update-land", adminUpload(images), controller.update);
+router.post("/delete-land", verifyAdminJwt, controller.remove);
 
 module.exports = router;

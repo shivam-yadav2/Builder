@@ -11,10 +11,20 @@ const LandSchema = new mongoose.Schema(
     city: { type: String, required: true },
     locality: { type: String, required: true },
     landmark: { type: String },
-    landArea: { type: Number, required: true, min: [0, "Land area cannot be negative"] },
+    locationLink: { type: String },
+    landArea: {
+      type: Number,
+      required: true,
+      min: [0, "Land area cannot be negative"],
+    },
     images: [{ type: String, required: true }],
     nearby: [{ type: String }],
-    unitPrice: { type: Number, required: true, min: [0, "Price cannot be negative"] },
+    // Price per sq ft. The full price is unitPrice x landArea.
+    unitPrice: {
+      type: Number,
+      required: true,
+      min: [0, "Price cannot be negative"],
+    },
     isFeatured: { type: Boolean, default: false },
     status: {
       type: String,
@@ -22,7 +32,7 @@ const LandSchema = new mongoose.Schema(
       default: "Available",
     },
     propertyType: { type: String, default: "sale" },
-    isDelete: { type: Boolean, default: false },
+    isDelete: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
 );

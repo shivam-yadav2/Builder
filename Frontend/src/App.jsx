@@ -1,76 +1,88 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import Home from "./pages/Home";
 import { Toaster } from "react-hot-toast";
-import Contact from "./pages/Contact";
-import AboutUs from "./pages/AboutUs";
-import Smooth from "./utils/Smooth";
-import MyState from "./context/MyState";
-import Properties from "./pages/Properties";
-import PropertyDetailsPage from "./pages/PropertyDetailsPage";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import ErrorBoundary from "./components/common/ErrorBoundary";
+import Home from "./pages/Home";
 import ScrollToTop from "./utils/ScrollTop";
-import FilteredProperties from "./pages/FilteredProperties";
-import Gallery from "./pages/Gallery";
-import Projects from "./pages/Projects";
+import Smooth from "./utils/Smooth";
 
-// Admin is merged into this app but lazy-loaded, so public visitors never
-// download the admin bundle — it only loads under /admin and /dashboard.
+// Only the homepage is in the first download. Every other page, and the whole
+// admin panel, is fetched when someone opens it.
+const AboutUs = lazy(() => import("./pages/AboutUs"));
+const Contact = lazy(() => import("./pages/Contact"));
+const FilteredProperties = lazy(() => import("./pages/FilteredProperties"));
+const Gallery = lazy(() => import("./pages/Gallery"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Projects = lazy(() => import("./pages/Projects"));
+const Properties = lazy(() => import("./pages/Properties"));
+const PropertyDetailsPage = lazy(() => import("./pages/PropertyDetailsPage"));
+const Terms = lazy(() => import("./pages/Terms"));
+
 const AdminLayout = lazy(() => import("@admin/layout/Layout"));
 const AdminLogin = lazy(() => import("@admin/pages/Login"));
-const AcademyDashboard = lazy(() => import("@admin/pages/AcademyDashboard"));
+const Dashboard = lazy(() => import("@admin/pages/Dashboard"));
 const AllProperty = lazy(() => import("@admin/pages/AllProperty"));
 const AddProperty = lazy(() => import("@admin/pages/AddProperty"));
 const AdminGallery = lazy(() => import("@admin/pages/Gallery"));
 const AdminTestimonials = lazy(() => import("@admin/pages/Testimonials"));
-const InquiryDashboard = lazy(() => import("@admin/pages/InquiryDasshboard"));
-const SalesInquiry = lazy(() => import("@admin/pages/SalesInquiry"));
-const RentInquiry = lazy(() => import("@admin/pages/RentInquiry"));
-const ConstructionInquiry = lazy(() => import("@admin/pages/ConstructionInquiry"));
+const GeneralInquiry = lazy(() => import("@admin/pages/GeneralInquiry"));
+const LeadInquiry = lazy(() => import("@admin/pages/LeadInquiry"));
 
-const AdminFallback = () => (
-  <div className="flex min-h-screen items-center justify-center">
-    <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-t-2 border-emerald-600" />
+const PageLoader = () => (
+  <div role="status" className="flex min-h-screen items-center justify-center">
+    <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-t-2 border-emerald-700" />
+    <span className="sr-only">Loading page</span>
   </div>
 );
 
-function App() {
-  return (
-    <Smooth>
-      <MyState>
-        <BrowserRouter>
-          <ScrollToTop />
-          <Suspense fallback={<AdminFallback />}>
-            <Routes>
-              {/* Public site */}
-              <Route path="/" element={<Home />} />
-              <Route path="/gallery" element={<Gallery />} />
-              <Route path="/projects" element={<Projects />} />
-              <Route path="/contact" element={<Contact />} />
-              <Route path="/about" element={<AboutUs />} />
-              <Route path="/property" element={<Properties />} />
-              <Route path="/filtered-properties" element={<FilteredProperties />} />
-              <Route path="/property-details/:type?/:id?" element={<PropertyDetailsPage />} />
+const PublicShell = () => (
+  <Smooth>
+    <Outlet />
+  </Smooth>
+);
 
-              {/* Admin */}
-              <Route path="/admin" element={<AdminLogin />} />
-              <Route path="/dashboard" element={<AdminLayout />}>
-                <Route index element={<AcademyDashboard />} />
-                <Route path="all_property" element={<AllProperty />} />
-                <Route path="add_property" element={<AddProperty />} />
-                <Route path="gallery" element={<AdminGallery />} />
-                <Route path="testimonials" element={<AdminTestimonials />} />
-                <Route path="general_inquiry" element={<InquiryDashboard />} />
-                <Route path="sales_inquiry" element={<SalesInquiry />} />
-                <Route path="rent_inquiry" element={<RentInquiry />} />
-                <Route path="construction_inquiry" element={<ConstructionInquiry />} />
-              </Route>
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-      </MyState>
-      <Toaster />
-    </Smooth>
-  );
-}
+const App = () => (
+  <ErrorBoundary>
+    <BrowserRouter>
+      <ScrollToTop />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route element={<PublicShell />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/about" element={<AboutUs />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/gallery" element={<Gallery />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/property" element={<Properties />} />
+            <Route path="/filtered-properties" element={<FilteredProperties />} />
+            <Route path="/property-details" element={<Navigate to="/property" replace />} />
+            <Route path="/property-details/:type/:id" element={<PropertyDetailsPage />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+
+          <Route path="/admin" element={<AdminLogin />} />
+          <Route path="/dashboard" element={<AdminLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="all_property" element={<AllProperty />} />
+            <Route path="add_property" element={<AddProperty />} />
+            <Route path="gallery" element={<AdminGallery />} />
+            <Route path="testimonials" element={<AdminTestimonials />} />
+            <Route path="general_inquiry" element={<GeneralInquiry />} />
+            <Route path="sales_inquiry" element={<LeadInquiry key="sales" kind="sales" />} />
+            <Route path="rent_inquiry" element={<LeadInquiry key="rent" kind="rent" />} />
+            <Route
+              path="construction_inquiry"
+              element={<LeadInquiry key="construction" kind="construction" />}
+            />
+          </Route>
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+    <Toaster position="top-right" />
+  </ErrorBoundary>
+);
 
 export default App;

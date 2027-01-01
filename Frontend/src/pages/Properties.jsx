@@ -1,54 +1,26 @@
-import React, { useContext } from "react";
-import PropertyCard from "../utils/PropertyCard";
-import Layout from "@/layout/Layout"; // Layout component
-import WhatWeOffer from "@/myComponents/about/WhatWeOffer";
+import ListingGrid from "@/components/common/ListingGrid";
+import { useListings } from "@/hooks/useListings";
+import { usePageMeta } from "@/hooks/usePageMeta";
+import Layout from "@/layout/Layout";
 import WhoWeAre from "@/myComponents/about/WhoWeAre";
-import FootContact from "@/myComponents/home/FootContact";
-import { Link } from "react-router-dom";
-import MyContext from "@/context/MyContext";
 import ContactSection from "@/myComponents/home/ContactSection";
+import FootContact from "@/myComponents/home/FootContact";
 
-const RentProperties = () => {
-  const { homeData, landData } = useContext(MyContext);
-
-  const properties = [...(homeData || []), ...(landData || [])].filter(
-    (property) => property?.status === "Available" && !property?.isDelete
-  );
-
+const Properties = () => {
+  const { listings, status, retry } = useListings();
+  usePageMeta("Properties", "Homes and plots for sale and rent from RSUS B2S Builders.");
 
   return (
     <Layout>
-      <div className="container mx-auto ">
-        <h1 className="pt-6 px-4 text-3xl lg:text-4xl font-semibold text-center">Featured Listing Properties</h1>
-        <div className="grid grid-cols-1 mt-5 sm:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
-          {properties.length > 0 ? (
-            properties.map((property, i) => (
-              <Link to={`/property-details/${property?.type}/${property?._id}`} key={property._id}>
-                <PropertyCard
-                  title={property.title}
-                  location={property.location}
-                  sqft={property.landArea}
-                  price={property.unitPrice}
-                  image={`${import.meta.env.VITE_API_BASE_URL}/${property.images?.[0]}`}
-                  city={property?.city}
-                  type={property?.propertyType}
-                  property={property}
-                />
-              </Link>
-            ))
-          ) : (
-            <p className="text-center col-span-3 text-gray-500">No properties available</p>
-          )}
-        </div>
+      <div className="container mx-auto">
+        <h1 className="px-4 pt-8 text-center text-3xl font-semibold lg:text-4xl">Our Properties</h1>
+        <ListingGrid listings={listings} status={status} retry={retry} />
       </div>
-
-      {/* <WhatWeOffer /> */}
       <WhoWeAre />
       <FootContact />
-      <ContactSection/>
-
+      <ContactSection />
     </Layout>
   );
 };
 
-export default RentProperties;
+export default Properties;

@@ -29,12 +29,12 @@ export default function AdminBottomDock() {
                     <>
                       <span
                         className={`-mt-6 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg ring-4 ring-white transition-transform active:scale-95 ${
-                          isActive ? "bg-emerald-700" : "bg-emerald-600"
+                          isActive ? "bg-emerald-700" : "bg-emerald-700"
                         }`}
                       >
                         <Icon className="h-6 w-6" />
                       </span>
-                      <span className="mt-0.5 text-[10px] font-medium text-gray-500">
+                      <span className="mt-0.5 text-[10px] font-medium text-gray-600">
                         {item.label}
                       </span>
                     </>
@@ -51,7 +51,7 @@ export default function AdminBottomDock() {
                 end={item.end}
                 className={({ isActive }) =>
                   `flex flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors ${
-                    isActive ? "text-emerald-600" : "text-gray-400"
+                    isActive ? "text-emerald-700" : "text-gray-600"
                   }`
                 }
               >

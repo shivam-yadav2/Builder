@@ -1,8 +1,11 @@
-/* Minimal service worker — enables PWA install + basic offline support.
-   Strategy: network-first (always fresh online), fall back to cache when offline. */
-const CACHE = "rsus-app-v1";
+/* Service worker: lets the admin panel be installed and keeps the site usable
+   on a weak connection. Online visitors always get fresh files. */
+const CACHE = "rsus-app-v2";
+const SHELL = "/index.html";
+const MAX_ENTRIES = 80;
 
-self.addEventListener("install", () => {
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(SHELL)));
   self.skipWaiting();
 });
 
@@ -10,30 +13,42 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
+      )
       .then(() => self.clients.claim())
   );
 });
 
+const save = async (request, response) => {
+  const cache = await caches.open(CACHE);
+  await cache.put(request, response);
+  const old = (await cache.keys())
+    .filter((entry) => !entry.url.endsWith(SHELL))
+    .slice(0, -MAX_ENTRIES);
+  await Promise.all(old.map((entry) => cache.delete(entry)));
+};
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-
-  // Only handle same-origin GET requests. Let API calls (cross-origin) and
-  // non-GET requests go straight to the network untouched.
-  if (request.method !== "GET") return;
+  // API calls, uploads and partial video requests go straight to the network.
+  if (request.method !== "GET" || request.headers.has("range")) return;
   if (new URL(request.url).origin !== self.location.origin) return;
 
   event.respondWith(
     (async () => {
+      const isPage = request.mode === "navigate";
       try {
         const response = await fetch(request);
-        const cache = await caches.open(CACHE);
-        cache.put(request, response.clone());
+        // Every page is the same app shell, so only one copy is stored.
+        if (response.status === 200) {
+          event.waitUntil(save(isPage ? SHELL : request, response.clone()));
+        }
         return response;
-      } catch {
-        const cached = await caches.match(request);
-        // For navigations, fall back to the cached app shell.
-        return cached || caches.match("/index.html");
+      } catch (error) {
+        const cached = await caches.match(isPage ? SHELL : request);
+        if (cached) return cached;
+        throw error;
       }
     })()
   );

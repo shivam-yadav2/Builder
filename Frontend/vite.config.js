@@ -1,18 +1,18 @@
-import path from "path"
-import tailwindcss from "@tailwindcss/vite"
-import react from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
-    include: ["@radix-ui/react-dialog"]
-  },  
+    include: ["@radix-ui/react-dialog"],
+  },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
-      "@admin": path.resolve(__dirname, "./src/admin"),
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@admin": fileURLToPath(new URL("./src/admin", import.meta.url)),
     },
   },
   build: {
@@ -22,4 +22,4 @@ export default defineConfig({
     // raise the size-warning threshold instead of hand-splitting.
     chunkSizeWarningLimit: 1500,
   },
-})
+});

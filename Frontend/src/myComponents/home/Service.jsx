@@ -1,62 +1,60 @@
-import React from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Pagination, Autoplay } from 'swiper/modules';
-import 'swiper/css';
-import 'swiper/css/pagination';
+import { Card, CardContent } from "@/components/ui/card";
+import { Swiper, SwiperSlide } from "swiper/react";
+import { Pagination, Autoplay } from "swiper/modules";
+import "swiper/css";
+import "swiper/css/pagination";
 
-const Service = ({ onBuyClick, onRentClick, onConstructionClick }) => {
+const Service = ({ onBuyClick, onSellClick, onConstructionClick }) => {
   const services = [
     {
-      key: 'buy',
-      title: 'Buy Properties',
+      key: "buy",
+      title: "Buy Properties",
       description:
-        'Explore premium apartments, villas, and commercial spaces at the best market prices.',
+        "Explore premium apartments, villas, and commercial spaces at the best market prices.",
       onClick: onBuyClick,
       cardClass:
-        'bg-gradient-to-br from-emerald-600 via-emerald-700 to-green-700 text-white border-0',
-      iconBg: 'bg-white',
-      iconColor: 'text-emerald-600',
-      titleClass: 'text-white',
-      descClass: 'text-white/90',
-      svgPath: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+        "bg-gradient-to-br from-emerald-700 via-emerald-800 to-green-800 text-white border-0",
+      iconBg: "bg-white",
+      iconColor: "text-emerald-700",
+      titleClass: "text-white",
+      descClass: "text-white/90",
+      svgPath: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
     },
     {
-      key: 'rent',
-      title: 'Sell Your Property',
+      key: "sell",
+      title: "Sell Your Property",
       description:
-        'If you want to sell your property, contact us and we will guide you through listing, checking, and final steps.',
-      onClick: onRentClick,
-      cardClass: 'bg-white/80 backdrop-blur-sm border border-emerald-100',
-      iconBg: 'bg-gradient-to-br from-emerald-100 to-green-100',
-      iconColor: 'text-emerald-600',
-      titleClass: 'text-emerald-600',
-      descClass: 'text-gray-600',
-      svgPath: 'M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z',
+        "If you want to sell your property, contact us and we will guide you through listing, checking, and final steps.",
+      onClick: onSellClick,
+      cardClass: "bg-white/80 backdrop-blur-sm border border-emerald-100",
+      iconBg: "bg-gradient-to-br from-emerald-100 to-green-100",
+      iconColor: "text-emerald-700",
+      titleClass: "text-emerald-700",
+      descClass: "text-gray-600",
+      svgPath: "M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z",
     },
     {
-      key: 'construction',
-      title: 'Home Construction Services',
+      key: "construction",
+      title: "Home Construction Services",
       description:
-        'Share your plan with us, and we will help with home construction from start to finish.',
+        "Share your plan with us, and we will help with home construction from start to finish.",
       onClick: onConstructionClick,
-      cardClass: 'bg-white/80 backdrop-blur-sm border border-emerald-100',
-      iconBg: 'bg-gradient-to-br from-emerald-100 to-green-100',
-      iconColor: 'text-emerald-600',
-      titleClass: 'text-emerald-600',
-      descClass: 'text-gray-600',
-      svgPath: 'M19 9.3V4h-3v2.6L12 3 2 12h3v8h5v-6h4v6h5v-8h3z',
+      cardClass: "bg-white/80 backdrop-blur-sm border border-emerald-100",
+      iconBg: "bg-gradient-to-br from-emerald-100 to-green-100",
+      iconColor: "text-emerald-700",
+      titleClass: "text-emerald-700",
+      descClass: "text-gray-600",
+      svgPath: "M19 9.3V4h-3v2.6L12 3 2 12h3v8h5v-6h4v6h5v-8h3z",
     },
   ];
 
   const renderCard = (s) => (
     <Card
-      onClick={s.onClick}
-      className={`group ${s.cardClass} cursor-pointer shadow-xl hover:shadow-2xl transition-all duration-500 hover:scale-105 hover:-translate-y-2 relative overflow-hidden h-full`}
+      className={`group ${s.cardClass} cursor-pointer shadow-xl hover:shadow-2xl transition-all duration-500 hover:scale-105 hover:-translate-y-2 relative overflow-hidden h-full focus-within:ring-4 focus-within:ring-emerald-400`}
     >
       <div className="absolute top-0 -left-full h-full w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-12 group-hover:left-full transition-all duration-1000"></div>
 
-      <CardContent className="relative z-10 p-5 sm:p-7 lg:p-10 text-center">
+      <CardContent className="p-5 sm:p-7 lg:p-10 text-center">
         <div className="mb-4 sm:mb-6 lg:mb-8">
           <div
             className={`w-14 h-14 sm:w-16 sm:h-16 lg:w-20 lg:h-20 mx-auto ${s.iconBg} rounded-full flex items-center justify-center shadow-lg`}
@@ -70,8 +68,17 @@ const Service = ({ onBuyClick, onRentClick, onConstructionClick }) => {
             </svg>
           </div>
         </div>
-        <h3 className={`text-xl sm:text-2xl lg:text-3xl font-bold mb-3 sm:mb-4 lg:mb-6 ${s.titleClass}`}>
-          {s.title}
+        <h3
+          className={`text-xl sm:text-2xl lg:text-3xl font-bold mb-3 sm:mb-4 lg:mb-6 ${s.titleClass}`}
+        >
+          {/* The button covers the whole card, so a click anywhere works. */}
+          <button
+            type="button"
+            onClick={s.onClick}
+            className="cursor-pointer outline-none after:absolute after:inset-0"
+          >
+            {s.title}
+          </button>
         </h3>
         <p className={`leading-relaxed text-sm sm:text-base lg:text-lg ${s.descClass}`}>
           {s.description}
@@ -94,12 +101,24 @@ const Service = ({ onBuyClick, onRentClick, onConstructionClick }) => {
         </div>
 
         <div className="absolute top-20 left-20 w-2 h-2 bg-emerald-300 rounded-full animate-pulse"></div>
-        <div className="absolute top-40 right-32 w-3 h-3 bg-green-300 rounded-full animate-bounce" style={{ animationDelay: '1s' }}></div>
-        <div className="absolute bottom-32 left-32 w-2 h-2 bg-teal-300 rounded-full animate-pulse" style={{ animationDelay: '2s' }}></div>
-        <div className="absolute bottom-20 right-20 w-1 h-1 bg-emerald-400 rounded-full animate-bounce" style={{ animationDelay: '0.5s' }}></div>
+        <div
+          className="absolute top-40 right-32 w-3 h-3 bg-green-300 rounded-full animate-bounce"
+          style={{ animationDelay: "1s" }}
+        ></div>
+        <div
+          className="absolute bottom-32 left-32 w-2 h-2 bg-teal-300 rounded-full animate-pulse"
+          style={{ animationDelay: "2s" }}
+        ></div>
+        <div
+          className="absolute bottom-20 right-20 w-1 h-1 bg-emerald-400 rounded-full animate-bounce"
+          style={{ animationDelay: "0.5s" }}
+        ></div>
 
         <div className="absolute top-10 right-10 w-32 h-32 bg-gradient-to-r from-emerald-200 to-green-200 rounded-full opacity-20 blur-xl animate-pulse"></div>
-        <div className="absolute bottom-10 left-10 w-40 h-40 bg-gradient-to-r from-teal-200 to-emerald-200 rounded-full opacity-15 blur-2xl animate-pulse" style={{ animationDelay: '3s' }}></div>
+        <div
+          className="absolute bottom-10 left-10 w-40 h-40 bg-gradient-to-r from-teal-200 to-emerald-200 rounded-full opacity-15 blur-2xl animate-pulse"
+          style={{ animationDelay: "3s" }}
+        ></div>
       </div>
 
       <div className="relative z-10 px-4 py-6 sm:p-8">
@@ -107,10 +126,10 @@ const Service = ({ onBuyClick, onRentClick, onConstructionClick }) => {
           {/* Enhanced Header */}
           <div className="text-center mb-10 sm:mb-14 lg:mb-20">
             <div className="inline-block relative">
-              <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-6xl font-bold bg-gradient-to-r from-emerald-600 via-green-600 to-teal-600 bg-clip-text text-transparent mb-4 sm:mb-6 relative">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-6xl font-bold bg-gradient-to-r from-emerald-700 via-green-700 to-teal-700 bg-clip-text text-transparent mb-4 sm:mb-6 relative">
                 Our Real Estate Services
-                <div className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-16 sm:w-24 h-1 bg-gradient-to-r from-emerald-500 to-green-500 rounded-full"></div>
-              </h1>
+                <span className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-16 sm:w-24 h-1 bg-gradient-to-r from-emerald-500 to-green-500 rounded-full"></span>
+              </h2>
             </div>
             <p className="text-sm sm:text-base md:text-lg lg:text-xl text-gray-600 font-medium px-2">
               Buy, sell, or build with our construction team — we make the process simple and clear.
@@ -124,7 +143,7 @@ const Service = ({ onBuyClick, onRentClick, onConstructionClick }) => {
               spaceBetween={16}
               slidesPerView={1.1}
               centeredSlides={true}
-              loop={true}
+              rewind
               autoplay={{ delay: 3500, disableOnInteraction: false }}
               pagination={{ clickable: true }}
               className="service-swiper !pb-12"
@@ -146,19 +165,14 @@ const Service = ({ onBuyClick, onRentClick, onConstructionClick }) => {
         </div>
       </div>
 
-      <div className="absolute top-1/4 left-10 w-6 h-6 border-2 border-emerald-300 rounded-full opacity-20 animate-spin" style={{ animationDuration: '8s' }}></div>
-      <div className="absolute top-3/4 right-16 w-4 h-4 border-2 border-green-300 rounded-sm opacity-30 animate-spin" style={{ animationDuration: '6s', animationDirection: 'reverse' }}></div>
-
-      <style jsx>{`
-        :global(.service-swiper .swiper-pagination-bullet) {
-          background: #059669;
-          opacity: 0.4;
-        }
-        :global(.service-swiper .swiper-pagination-bullet-active) {
-          opacity: 1;
-          background: #047857;
-        }
-      `}</style>
+      <div
+        className="absolute top-1/4 left-10 w-6 h-6 border-2 border-emerald-300 rounded-full opacity-20 animate-spin"
+        style={{ animationDuration: "8s" }}
+      ></div>
+      <div
+        className="absolute top-3/4 right-16 w-4 h-4 border-2 border-green-300 rounded-sm opacity-30 animate-spin"
+        style={{ animationDuration: "6s", animationDirection: "reverse" }}
+      ></div>
     </div>
   );
 };

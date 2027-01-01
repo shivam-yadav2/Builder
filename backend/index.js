@@ -1,39 +1,27 @@
-// Compatibility shim: newer Node (24/26+) removed the deprecated `SlowBuffer`
-// API, which an old transitive dependency (buffer-equal-constant-time, via
-// jsonwebtoken → jwa) still references at load time. Point it at Buffer so the
-// module loads instead of crashing. Must run before requiring anything that
-// pulls in jsonwebtoken.
+// Compatibility shim: newer Node versions removed the deprecated `SlowBuffer`
+// API, which an old transitive dependency of jsonwebtoken still references at
+// load time. It must run before anything requires jsonwebtoken.
 const nodeBuffer = require("buffer");
 if (!nodeBuffer.SlowBuffer) {
   nodeBuffer.SlowBuffer = nodeBuffer.Buffer;
 }
 
-const dotenv = require("dotenv");
+// Load environment variables before requiring the app, which reads them.
+require("dotenv").config({ path: require("path").join(__dirname, ".env") });
+
 const connectDB = require("./src/db/config.db.js");
-const app = require("./src/app");
-const { errorHandler } = require("./src/middelware/errorHandler.middelware.js");
-
-// Load environment variables from .env file
-dotenv.config({ path: "./.env" });
-
-console.log(`PORT from .env: ${process.env.PORT}`);
-
-// app.use(errorHandler);
-
+const { checkEnv } = require("./src/utils/env.utils.js");
+const app = require("./src/app.js");
 
 const startServer = async () => {
   try {
+    checkEnv();
     await connectDB();
-    app.listen(process.env.PORT, () => {
-      console.log(`✅ Server is running on port ${process.env.PORT}`);
-    });
-
-    // 🔥 Test response at the root endpoint
-    app.get("/", (req, res) => {
-      res.status(200).json({ message: "Server is up and running!" });
-    });
+    const port = process.env.PORT || 4000;
+    app.listen(port, () => console.log(`Server is running on port ${port}`));
   } catch (err) {
-    console.error("❌ Server failed to start", err);
+    console.error("Server failed to start:", err.message);
+    process.exit(1);
   }
 };
 
