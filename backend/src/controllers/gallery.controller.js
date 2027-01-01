@@ -33,9 +33,17 @@ const readCategoryFields = (category, body) =>
         ),
       };
 
+// Only sold properties must have a name and location.
+const readPlace = (category, body) => {
+  const read = category === "construction" ? optionalText : requireText;
+  return {
+    name: read(body.name, "Name") ?? "",
+    location: read(body.location, "Location") ?? "",
+  };
+};
+
 const readGallery = (category, body) => ({
-  name: requireText(body.name, "Name"),
-  location: requireText(body.location, "Location"),
+  ...readPlace(category, body),
   description: optionalText(body.description, "Description", 5000) ?? "",
   tags: parseList(body.tags),
   ...readCategoryFields(category, body),

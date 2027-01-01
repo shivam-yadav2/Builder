@@ -324,6 +324,30 @@ describe("API", { skip: !URI && "TEST_MONGO_URI is not set" }, () => {
     await api("post", "/home/home-detail").send({ id }).expect(404);
   });
 
+  test("construction photos need no details, and sold properties still do", async () => {
+    const cookie = await login();
+    const post = (url, fields) => {
+      const req = api("post", url).set("Cookie", cookie);
+      Object.entries(fields).forEach(([key, value]) => req.field(key, value));
+      return req;
+    };
+    const added = await post("/gallery/add", { category: "construction" })
+      .attach("images", PNG, "a.png")
+      .expect(201);
+    const id = added.body.data._id;
+    await post("/gallery/add", { category: "sold" })
+      .attach("images", PNG, "a.png")
+      .expect(400);
+
+    await post("/gallery/update", { id, name: "New House" }).expect(200);
+    await post("/gallery/update", { id, name: "" }).expect(200);
+    const list = await api(
+      "get",
+      "/gallery/get-all?category=construction"
+    ).expect(200);
+    assert.equal(list.body.data.length, 1);
+  });
+
   test("unknown pages and bad IDs give clean errors", async () => {
     await api("get", "/nothing").expect(404);
     await api("post", "/home/home-detail").send({ id: "abc" }).expect(400);
