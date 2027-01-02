@@ -1,16 +1,9 @@
 const mongoose = require("mongoose");
 
+// Never log the connection string: it contains the database password.
 const connectDB = async () => {
-  console.log("inside connection function", process.env.URI);
-  try {
-    const connectionInstance = await mongoose.connect(`${process.env.URI}`);
-    console.log(
-      `\n MongoDB connected successfully to host: ${connectionInstance.connection.host}`
-    );
-  } catch (error) {
-    console.log("MongoDB connection error", error);
-    process.exit(1);
-  }
+  const { connection } = await mongoose.connect(process.env.URI);
+  console.log(`MongoDB connected to host: ${connection.host}`);
 };
 
 module.exports = connectDB;

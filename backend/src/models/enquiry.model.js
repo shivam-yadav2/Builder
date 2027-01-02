@@ -8,11 +8,15 @@ const EnquirySchema = new Schema(
       required: true,
     },
     phone: {
-      type: Number,
+      type: String, // text, so a leading + or 0 is kept
       required: true,
     },
     email: {
       type: String,
+    },
+    budget: {
+      type: Number,
+      min: [0, "Budget cannot be negative"],
     },
     message: {
       type: String,

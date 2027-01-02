@@ -1,32 +1,33 @@
 import axios from "axios";
-import Cookies from "js-cookie";
+import { API_BASE_URL, errorMessage } from "@/lib/api";
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+// The login lives in cookies that page scripts cannot read. The browser sends
+// them by itself because of withCredentials.
+const adminApi = axios.create({ baseURL: `${API_BASE_URL}/api/v1`, withCredentials: true });
 
-const api = axios.create({
-  baseURL: `${API_BASE_URL}/api/v1`,
-});
+const LOGIN_PATH = "/admin";
+const OPEN_ROUTES = ["/admin/login", "/admin/logout", "/admin/refresh-token"];
+let refreshing = null;
 
-api.interceptors.request.use((config) => {
-  const token = Cookies.get("accessTokenAdmin");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+// When the short login expires, renew it once and repeat the request. If that
+// is not possible, go to the login page instead of showing empty screens.
+adminApi.interceptors.response.use(undefined, async (error) => {
+  const { config, response } = error;
+  if (response?.status !== 401 || config.retried || OPEN_ROUTES.includes(config.url)) throw error;
 
-api.interceptors.response.use(
-  (res) => res,
-  (err) => {
-    if (err?.response?.status === 401) {
-      Cookies.remove("accessTokenAdmin");
-      Cookies.remove("refreshToken");
-      if (typeof window !== "undefined" && window.location.pathname !== "/admin") {
-        window.location.assign("/admin");
-      }
+  try {
+    refreshing ??= adminApi.post("/admin/refresh-token").finally(() => {
+      refreshing = null;
+    });
+    await refreshing;
+  } catch (refreshError) {
+    if (refreshError.response?.status === 401 && window.location.pathname !== LOGIN_PATH) {
+      window.location.assign(LOGIN_PATH);
     }
-    return Promise.reject(err);
+    throw error;
   }
-);
+  return adminApi({ ...config, retried: true });
+});
 
-export default api;
+export { errorMessage };
+export default adminApi;

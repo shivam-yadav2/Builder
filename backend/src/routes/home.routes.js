@@ -1,32 +1,17 @@
-const express = require('express');
+const express = require("express");
+const controller = require("../controllers/home.controller.js");
+const { verifyAdminJwt } = require("../middelware/adminAuth.middelware.js");
+const { adminUpload } = require("../middelware/multer.middelware.js");
+
 const router = express.Router();
-const {
-    createHome,
-    getAllHomes,
-    getHomeById,
-    updateHome,
-    deleteHome,
-    getHomesByStatus,
-} = require('../controllers/home.controller.js');
+const images = [{ name: "images", maxCount: 15 }];
 
-const { upload } = require("../middelware/multer.middelware.js");
-const { verifyAdminJwt } = require('../middelware/adminAuth.middelware.js');
+router.get("/get-home", controller.list);
+router.get("/get-home-status", controller.listByStatus);
+router.post("/home-detail", controller.detail);
 
-router.route('/add-home').post(
-    upload.fields([{ name: 'images', maxCount: 15 }]),
-    verifyAdminJwt,
-    createHome
-);
-
-router.route('/update-home').post(
-    upload.fields([{ name: 'images', maxCount: 15 }]),
-    verifyAdminJwt,
-    updateHome
-);
-
-router.route('/get-home').get(getAllHomes);
-router.route('/get-home-status').get(getHomesByStatus);
-router.route('/home-detail').post(getHomeById);
-router.route('/delete-home').post(verifyAdminJwt, deleteHome);
+router.post("/add-home", adminUpload(images), controller.create);
+router.post("/update-home", adminUpload(images), controller.update);
+router.post("/delete-home", verifyAdminJwt, controller.remove);
 
 module.exports = router;

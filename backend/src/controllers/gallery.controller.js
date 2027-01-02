@@ -1,214 +1,112 @@
+const Gallery = require("../models/gallery.model.js");
 const { ApiError } = require("../utils/ApiError.utils.js");
 const { ApiResponse } = require("../utils/ApiResponse.utils.js");
 const { asyncHandler } = require("../utils/asyncHandler.utils.js");
-const Gallery = require("../models/gallery.model.js");
+const {
+  mergeImages,
+  parseList,
+  uploadedPaths,
+} = require("../utils/media.utils.js");
+const { optionalText, requireText } = require("../utils/validate.utils.js");
 
-// Normalises the `keepImages` field (existing image paths to retain on update).
-const parseKeepImages = (keepImages) => {
-  if (!keepImages) return [];
-  if (Array.isArray(keepImages)) return keepImages.filter(Boolean);
-  if (typeof keepImages === "string") {
-    const trimmed = keepImages.trim();
-    if (!trimmed) return [];
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) return parsed.filter(Boolean);
-    } catch {
-      // not JSON — fall back to comma separated
-    }
-    return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
-  }
-  return [];
+const readDate = (value, label) => {
+  if (Number.isNaN(Date.parse(value)))
+    throw new ApiError(400, `${label} is not a valid date`);
+  return value;
 };
 
-const cleanGalleryPath = (filePath) =>
-  filePath
-    ?.replace("public\\", "")
-    ?.replace(/\\/g, "/")
-    .replace("public/", "");
+// Fields that depend on the category. Undefined fields are left unchanged.
+const readCategoryFields = (category, body) =>
+  category === "construction"
+    ? {
+        project_type: optionalText(body.project_type, "Project type") ?? "",
+        area: optionalText(body.area, "Area") ?? "",
+        completed_date: body.completed_date
+          ? readDate(body.completed_date, "Completed date")
+          : undefined,
+      }
+    : {
+        sold_price: requireText(body.sold_price, "Sold price"),
+        sold_date: readDate(
+          requireText(body.sold_date, "Sold date"),
+          "Sold date"
+        ),
+      };
 
-// Normalise comma-separated or array tags into a clean array.
-const parseTags = (tags) => {
-  if (!tags) return [];
-  if (Array.isArray(tags)) return tags;
-  if (typeof tags === "string") {
-    return tags.split(",").map((t) => t.trim()).filter(Boolean);
-  }
-  return [];
+// Only sold properties must have a name and location.
+const readPlace = (category, body) => {
+  const read = category === "construction" ? optionalText : requireText;
+  return {
+    name: read(body.name, "Name") ?? "",
+    location: read(body.location, "Location") ?? "",
+  };
 };
+
+const readGallery = (category, body) => ({
+  ...readPlace(category, body),
+  description: optionalText(body.description, "Description", 5000) ?? "",
+  tags: parseList(body.tags),
+  ...readCategoryFields(category, body),
+});
 
 const createGallery = asyncHandler(async (req, res) => {
-  const {
-    name,
-    location,
-    description,
-    tags,
-    category,
-    sold_price,
-    sold_date,
-    project_type,
-    area,
-    completed_date,
-  } = req.body;
-  const files = req.files?.images || [];
-
-  const cat = category === "construction" ? "construction" : "sold";
-
-  // Common required fields
-  if (!name?.trim() || !location?.trim()) {
-    throw new ApiError(400, "Name and location are required");
-  }
-  // Sold items must record the sale price & date
-  if (cat === "sold" && (!sold_price?.trim() || !sold_date?.trim())) {
-    throw new ApiError(400, "Sold price and sold date are required");
-  }
-
-  const imageUrls = files.map((f) => cleanGalleryPath(f.path));
-  if (imageUrls.length === 0) {
-    throw new ApiError(400, "Please upload at least one image");
-  }
-
+  const category =
+    req.body.category === "construction" ? "construction" : "sold";
+  const images = uploadedPaths(req);
+  if (!images.length)
+    throw new ApiError(400, "Please add at least one image or video");
   const gallery = await Gallery.create({
-    category: cat,
-    name,
-    location,
-    description,
-    images: imageUrls,
-    tags: parseTags(tags),
-    // sold
-    sold_price: cat === "sold" ? sold_price : undefined,
-    sold_date: cat === "sold" ? sold_date : undefined,
-    // construction
-    project_type: cat === "construction" ? project_type : undefined,
-    area: cat === "construction" ? area : undefined,
-    completed_date: cat === "construction" ? completed_date || undefined : undefined,
+    ...readGallery(category, req.body),
+    category,
+    images,
   });
-
-  if (!gallery) {
-    throw new ApiError(500, "Gallery item not created");
-  }
-
-  return res
-    .status(201)
-    .json(new ApiResponse(201, gallery, "Gallery item created successfully"));
+  res.status(201).json(new ApiResponse(201, gallery, "Showcase item created"));
 });
 
 const getAllGallery = asyncHandler(async (req, res) => {
-  const { category } = req.query;
   const filter = { isDeleted: false };
-
-  // Legacy items have no category — treat anything that isn't explicitly
-  // "construction" as a sold item.
-  if (category === "construction") {
-    filter.category = "construction";
-  } else if (category === "sold") {
-    filter.category = { $ne: "construction" };
-  }
-
-  const gallery = await Gallery.find(filter)
-    .sort({ createdAt: -1 }) // Newest added items first
-    .lean();
-
-  return res
-    .status(200)
-    .json(new ApiResponse(200, gallery, "Gallery items fetched successfully"));
+  // Older items have no category and count as sold.
+  if (req.query.category === "construction") filter.category = "construction";
+  if (req.query.category === "sold") filter.category = { $ne: "construction" };
+  const gallery = await Gallery.find(filter).sort({ createdAt: -1 }).lean();
+  res.json(new ApiResponse(200, gallery, "Showcase items fetched"));
 });
 
 const getGalleryById = asyncHandler(async (req, res) => {
-  const { id } = req.body;
-
-  if (!id) {
-    throw new ApiError(400, "Gallery ID is required");
-  }
-
-  const gallery = await Gallery.findById(id).lean();
-
-  if (!gallery || gallery.isDeleted) {
-    throw new ApiError(404, "Gallery item not found");
-  }
-
-  return res
-    .status(200)
-    .json(new ApiResponse(200, gallery, "Gallery item fetched successfully"));
+  const id = requireText(req.body?.id, "Showcase item ID");
+  const gallery = await Gallery.findOne({ _id: id, isDeleted: false }).lean();
+  if (!gallery) throw new ApiError(404, "Showcase item not found");
+  res.json(new ApiResponse(200, gallery, "Showcase item fetched"));
 });
 
 const updateGallery = asyncHandler(async (req, res) => {
-  const {
-    id,
-    name,
-    location,
-    description,
-    sold_price,
-    sold_date,
-    project_type,
-    area,
-    completed_date,
-    tags,
-    keepImages,
-  } = req.body;
-  const files = req.files?.images || [];
+  const id = requireText(req.body?.id, "Showcase item ID");
+  const gallery = await Gallery.findOne({ _id: id, isDeleted: false });
+  if (!gallery) throw new ApiError(404, "Showcase item not found");
 
-  if (!id) {
-    throw new ApiError(400, "Gallery ID is required");
-  }
+  const images = mergeImages(
+    gallery.images,
+    req.body.keepImages,
+    uploadedPaths(req)
+  );
+  if (!images.length)
+    throw new ApiError(400, "Please keep or add at least one image or video");
+  if (images.length > 15)
+    throw new ApiError(400, "An item can have at most 15 files");
 
-  const gallery = await Gallery.findById(id);
-  if (!gallery || gallery.isDeleted) {
-    throw new ApiError(404, "Gallery item not found");
-  }
-
-  // Merge retained existing images with newly uploaded ones. Fall back to the
-  // current images only when the client sends neither.
-  const newImages = files.map((f) => cleanGalleryPath(f.path));
-  let imageUrls = gallery.images;
-  if (keepImages !== undefined || newImages.length > 0) {
-    imageUrls = [...parseKeepImages(keepImages), ...newImages];
-    if (imageUrls.length === 0) {
-      throw new ApiError(400, "A gallery item must have at least one image");
-    }
-  }
-
-  gallery.name = name || gallery.name;
-  gallery.location = location || gallery.location;
-  if (description !== undefined) gallery.description = description;
-  if (tags !== undefined) gallery.tags = parseTags(tags);
-  gallery.images = imageUrls;
-
-  // Update only the fields relevant to this item's category.
-  if (gallery.category === "construction") {
-    if (project_type !== undefined) gallery.project_type = project_type;
-    if (area !== undefined) gallery.area = area;
-    if (completed_date) gallery.completed_date = completed_date;
-  } else {
-    if (sold_price) gallery.sold_price = sold_price;
-    if (sold_date) gallery.sold_date = sold_date;
-  }
-
-  await gallery.save();
-
-  return res
-    .status(200)
-    .json(new ApiResponse(200, gallery, "Gallery item updated successfully"));
+  gallery.set({ ...readGallery(gallery.category, req.body), images });
+  await gallery.save({ validateModifiedOnly: true });
+  res.json(new ApiResponse(200, gallery, "Showcase item updated"));
 });
 
 const deleteGallery = asyncHandler(async (req, res) => {
-  const { id } = req.body;
-
-  if (!id) {
-    throw new ApiError(400, "Gallery ID is required");
-  }
-
-  const gallery = await Gallery.findById(id);
-  if (!gallery || gallery.isDeleted) {
-    throw new ApiError(404, "Gallery item not found");
-  }
-
-  gallery.isDeleted = true;
-  await gallery.save();
-
-  return res
-    .status(200)
-    .json(new ApiResponse(200, {}, "Gallery item deleted successfully"));
+  const id = requireText(req.body?.id, "Showcase item ID");
+  const gallery = await Gallery.findOneAndUpdate(
+    { _id: id, isDeleted: false },
+    { isDeleted: true }
+  );
+  if (!gallery) throw new ApiError(404, "Showcase item not found");
+  res.json(new ApiResponse(200, {}, "Showcase item deleted"));
 });
 
 module.exports = {

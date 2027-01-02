@@ -1,107 +1,101 @@
-import { AppSidebar } from "@admin/components/app-sidebar";
-import {
-    SidebarInset,
-    SidebarProvider,
-    SidebarTrigger,
-} from "@admin/components/ui/sidebar";
-import { Toaster } from "@admin/components/ui/sonner";
-import AdminBottomDock from "@admin/components/AdminBottomDock";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@admin/components/ui/dropdown-menu";
-import Cookies from "js-cookie";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { WifiOff } from "lucide-react";
 import { Outlet, useNavigate } from "react-router-dom";
-import { User, LogOut } from "lucide-react";
-import { jwtDecode } from "jwt-decode";
 import { toast } from "sonner";
+import BottomDock from "@admin/components/BottomDock";
+import LoadError from "@admin/components/LoadError";
+import SideMenu from "@admin/components/SideMenu";
+import { useAdminManifest } from "@admin/hooks/useInstall";
+import { LeadsContext, useLeadStore } from "@admin/hooks/useLeads";
+import adminApi, { errorMessage } from "@admin/lib/api";
+import { isNew } from "@admin/lib/leads";
+import { logout as endSession, removeOldCookies } from "@admin/lib/session";
+import { Toaster } from "@/components/ui/sonner";
+import { usePageMeta } from "@/hooks/usePageMeta";
 
-// Pull a display name/email out of the admin JWT, if present.
-const getAdminProfile = (token) => {
-    try {
-        const p = jwtDecode(token);
-        return {
-            name: p.name || p.fullName || p.username || "Administrator",
-            email: p.email || "RSUS B2S Builders",
-        };
-    } catch {
-        return { name: "Administrator", email: "RSUS B2S Builders" };
-    }
+const useOnline = () => {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+};
+
+// Mounted only after login, because it loads the enquiries.
+const Shell = ({ admin, onLogout }) => {
+  const store = useLeadStore();
+  const online = useOnline();
+  const newLeads = store.leads.filter(isNew).length;
+
+  return (
+    <LeadsContext.Provider value={store}>
+      <div className="flex min-h-screen bg-gray-50">
+        <SideMenu email={admin.email} newLeads={newLeads} onLogout={onLogout} />
+        <main className="min-w-0 flex-1 px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] lg:px-8 lg:pb-10 lg:pt-6">
+          {!online && (
+            <p
+              role="status"
+              className="mb-4 flex items-center gap-2 rounded-xl bg-amber-100 p-3 font-medium text-amber-950"
+            >
+              <WifiOff className="size-5" /> No internet. Changes will not be saved.
+            </p>
+          )}
+          <Outlet />
+        </main>
+        <BottomDock newLeads={newLeads} onLogout={onLogout} />
+      </div>
+      <Toaster position="top-center" />
+    </LeadsContext.Provider>
+  );
 };
 
 export default function Layout() {
-    const token = Cookies.get('accessTokenAdmin');
-    const navigate = useNavigate();
-    const profile = getAdminProfile(token);
+  const navigate = useNavigate();
+  const [admin, setAdmin] = useState(null);
+  const [error, setError] = useState("");
+  usePageMeta({ title: "Admin | RSUS B2S Builders", hidden: true });
+  useAdminManifest();
 
-    useEffect(() => {
-        if (!token) {
-            navigate("/admin");
-        }
-    }, [token]);
+  // Nothing in the admin panel is shown until the server confirms the login.
+  useEffect(() => {
+    removeOldCookies();
+    adminApi
+      .get("/admin/me")
+      .then((res) => setAdmin(res.data.data))
+      .catch((err) => {
+        if (err.response?.status === 401) navigate("/admin", { replace: true });
+        else setError(errorMessage(err));
+      });
+  }, [navigate]);
 
-    const logout = () => {
-        Cookies.remove("accessTokenAdmin");
-        Cookies.remove("refreshToken");
-        toast.success("Logged out");
-        navigate("/admin");
-    };
+  const logout = async () => {
+    try {
+      await endSession();
+      navigate("/admin", { replace: true });
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not log out. Please try again."));
+    }
+  };
 
+  if (error) {
     return (
-        <SidebarProvider>
-            <AppSidebar />
-            <SidebarInset>
-                <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-white/90 px-3 shadow-sm backdrop-blur sm:px-5">
-                    <SidebarTrigger className="size-9 text-gray-600 sm:size-8" aria-label="Toggle navigation" />
-
-                    {/* Brand */}
-                    <div className="flex items-center gap-2">
-                        <img
-                            src="/logo.png"
-                            alt="RSUS B2S"
-                            className="h-9 w-auto object-contain sm:h-10"
-                        />
-                        <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                            Admin
-                        </span>
-                    </div>
-
-                    {/* Account menu */}
-                    <DropdownMenu>
-                        <DropdownMenuTrigger className="ml-auto flex items-center gap-2 rounded-full outline-none ring-emerald-500 focus-visible:ring-2">
-                            <div className="hidden text-right leading-tight sm:block">
-                                <p className="max-w-[160px] truncate text-sm font-medium text-gray-800">{profile.name}</p>
-                                <p className="max-w-[160px] truncate text-xs text-gray-400">{profile.email}</p>
-                            </div>
-                            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-white">
-                                <User className="h-5 w-5" />
-                            </div>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
-                            <DropdownMenuLabel>
-                                <p className="truncate font-medium">{profile.name}</p>
-                                <p className="truncate text-xs font-normal text-gray-400">{profile.email}</p>
-                            </DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={logout} className="text-red-600 focus:text-red-600">
-                                <LogOut className="mr-2 h-4 w-4" /> Logout
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </header>
-                {/* Extra bottom padding on mobile so content clears the dock */}
-                <div className="p-3 pb-24 sm:p-5 lg:pb-5">
-                    <Outlet />
-                    <Toaster />
-                </div>
-            </SidebarInset>
-            {/* App-style bottom navigation (mobile only) */}
-            <AdminBottomDock />
-        </SidebarProvider>
+      <main className="mx-auto max-w-lg p-6 pt-24">
+        <LoadError message={error} onRetry={() => window.location.reload()} />
+      </main>
     );
+  }
+  if (!admin) {
+    return (
+      <p role="status" className="flex min-h-screen items-center justify-center text-gray-700">
+        Opening...
+      </p>
+    );
+  }
+  return <Shell admin={admin} onLogout={logout} />;
 }

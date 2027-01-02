@@ -1,26 +1,20 @@
 const express = require("express");
-const router = express.Router();
 const {
   createTestimonial,
+  deleteTestimonial,
   getAllTestimonials,
   updateTestimonial,
-  deleteTestimonial,
 } = require("../controllers/testimonial.controller.js");
-
-const { upload } = require("../middelware/multer.middelware.js");
 const { verifyAdminJwt } = require("../middelware/adminAuth.middelware.js");
+const { adminUpload } = require("../middelware/multer.middelware.js");
 
-const avatarUpload = upload.fields([
-  { name: "avatar", maxCount: 1 },
-  { name: "images", maxCount: 1 },
-]);
+const router = express.Router();
+const avatar = adminUpload([{ name: "avatar", maxCount: 1 }]);
 
-// Public
-router.route("/get-all").get(getAllTestimonials);
+router.get("/get-all", getAllTestimonials);
 
-// Admin only
-router.route("/add").post(avatarUpload, verifyAdminJwt, createTestimonial);
-router.route("/update").post(avatarUpload, verifyAdminJwt, updateTestimonial);
-router.route("/delete").post(verifyAdminJwt, deleteTestimonial);
+router.post("/add", avatar, createTestimonial);
+router.post("/update", avatar, updateTestimonial);
+router.post("/delete", verifyAdminJwt, deleteTestimonial);
 
 module.exports = router;

@@ -1,16 +1,24 @@
 const express = require("express");
 const {
   createEnquiry,
+  deleteEnquiry,
   getAllEnquiries,
   updateEnquiryStatus,
-  deleteEnquiry,
 } = require("../controllers/enquiry.controller.js");
+const { verifyAdminJwt } = require("../middelware/adminAuth.middelware.js");
+const {
+  honeypot,
+  leadLimiter,
+} = require("../middelware/security.middelware.js");
 
 const router = express.Router();
 
-router.route("/add-enquiry").post(createEnquiry);
-router.route("/get-enquiry").get(getAllEnquiries);
-router.route("/update-status").post(updateEnquiryStatus);
-router.route("/delete-enquiry").post(deleteEnquiry);
+// Visitors may only send an enquiry. Everything else needs an admin login.
+router.post("/add-enquiry", leadLimiter, honeypot, createEnquiry);
+
+router.use(verifyAdminJwt);
+router.get("/get-enquiry", getAllEnquiries);
+router.post("/update-status", updateEnquiryStatus);
+router.post("/delete-enquiry", deleteEnquiry);
 
 module.exports = router;

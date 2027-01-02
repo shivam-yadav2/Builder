@@ -1,68 +1,88 @@
+const path = require("path");
 const express = require("express");
+const cookieParser = require("cookie-parser");
 const cors = require("cors");
-const { errorHandler } = require("./middelware/errorHandler.middelware.js");
+const helmet = require("helmet");
+const { getSitemap } = require("./controllers/site.controller.js");
+const { csrfGuard } = require("./middelware/security.middelware.js");
+const {
+  errorHandler,
+  notFound,
+} = require("./middelware/errorHandler.middelware.js");
+const { isProduction } = require("./utils/env.utils.js");
 
 const app = express();
 
-// Origins allowed to call this API. Defaults cover local dev + the live sites;
-// extra origins can be added via the CORS_ORIGINS env var (comma-separated)
-// without touching code.
-const defaultOrigins = [
-    "http://localhost:5173",
-    "http://localhost:5174",
-    "https://samadhaangroups.co.in",
-    "https://www.samadhaangroups.co.in",
-    "https://rsusb2sbuildersconstructions.com",
-    "https://www.rsusb2sbuildersconstructions.com",
-];
-const envOrigins = (process.env.CORS_ORIGINS || "")
-    .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean);
-const allowedOrigins = [...new Set([...defaultOrigins, ...envOrigins])];
+// Needed so rate limits see each visitor's address instead of the proxy's.
+app.set(
+  "trust proxy",
+  Number(process.env.TRUST_PROXY ?? (isProduction() ? 1 : 0))
+);
 
-const corsOptions = {
-    origin: (origin, callback) => {
-        // Allow non-browser requests (curl, server-to-server) that send no Origin.
-        if (!origin || allowedOrigins.includes(origin)) {
-            return callback(null, true);
-        }
-        return callback(new Error(`Not allowed by CORS: ${origin}`));
-    },
+const LOCAL_ORIGINS = ["http://localhost:5173", "http://localhost:5174"];
+const LIVE_ORIGINS = [
+  "https://samadhaangroups.co.in",
+  "https://www.samadhaangroups.co.in",
+  "https://rsusb2sbuildersconstructions.com",
+  "https://www.rsusb2sbuildersconstructions.com",
+];
+// Add more with the CORS_ORIGINS environment variable (comma separated).
+const extraOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedOrigins = new Set([
+  ...LIVE_ORIGINS,
+  ...(isProduction() ? [] : LOCAL_ORIGINS),
+  ...extraOrigins,
+]);
+
+app.use(
+  helmet({
+    // The website is on another address and must be able to show uploaded media.
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+app.use(
+  cors({
+    // Unknown origins simply get no CORS headers, so browsers block them.
+    origin: (origin, callback) =>
+      callback(null, !origin || allowedOrigins.has(origin)),
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
-};
-app.use(cors(corsOptions));
-// Make sure CORS preflight (OPTIONS) requests are answered for every route.
-app.options("*", cors(corsOptions));
+  })
+);
 
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
-app.use(express.static("public"));
+app.use(cookieParser());
+app.use(csrfGuard(allowedOrigins));
+app.use(
+  express.static(path.join(__dirname, "../public"), {
+    maxAge: "30d",
+    index: false,
+  })
+);
 
-const adminRouter = require("./routes/admin.routes.js");
-const enquiryRouter = require("./routes/enquiry.routes.js");
-const landRouter = require("./routes/land.routes.js");
-const homeRouter = require("./routes/home.routes.js");
-const propertyRouter = require("./routes/property.routes.js");
-const galleryRouter = require("./routes/gallery.routes.js");
-const testimonialRouter = require("./routes/testimonial.routes.js");
-const constructionFilterRouter = require("./routes/constructionFilter.routes.js");
-const rentFilterRouter = require("./routes/rentFilter.routes.js");
-const sellFilterRouter = require("./routes/sellFilter.routes.js");
+app.get("/", (req, res) => res.json({ message: "Server is up and running!" }));
 
-app.use("/api/v1/admin/", adminRouter);
-app.use("/api/v1/enquiry/", enquiryRouter);
-app.use("/api/v1/constructionFilter/", constructionFilterRouter);
-app.use("/api/v1/rentFilter/", rentFilterRouter);
-app.use("/api/v1/sellFilter/", sellFilterRouter);
-app.use("/api/v1/land/", landRouter);
-app.use("/api/v1/home/", homeRouter);
-app.use("/api/v1/property/", propertyRouter);
-app.use("/api/v1/gallery/", galleryRouter);
-app.use("/api/v1/testimonial/", testimonialRouter);
+app.use("/api/v1/admin", require("./routes/admin.routes.js"));
+app.use("/api/v1/enquiry", require("./routes/enquiry.routes.js"));
+app.use(
+  "/api/v1/constructionFilter",
+  require("./routes/constructionFilter.routes.js")
+);
+app.use("/api/v1/rentFilter", require("./routes/rentFilter.routes.js"));
+app.use("/api/v1/sellFilter", require("./routes/sellFilter.routes.js"));
+app.use("/api/v1/land", require("./routes/land.routes.js"));
+app.use("/api/v1/home", require("./routes/home.routes.js"));
+app.use("/api/v1/gallery", require("./routes/gallery.routes.js"));
+app.use("/api/v1/testimonial", require("./routes/testimonial.routes.js"));
+app.use("/api/v1/site", require("./routes/site.routes.js"));
+app.get("/sitemap.xml", getSitemap);
 
+app.use(notFound);
 app.use(errorHandler);
 
 module.exports = app;

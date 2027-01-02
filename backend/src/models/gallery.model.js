@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
+// Construction photos can be posted on their own, with no details at all.
+function needsDetails() {
+  return this.category !== "construction";
+}
+
 const GallerySchema = new Schema(
   {
     // "sold" = sold-property showcase, "construction" = completed construction projects
@@ -12,11 +17,11 @@ const GallerySchema = new Schema(
     },
     name: {
       type: String,
-      required: true,
+      required: needsDetails,
     },
     location: {
       type: String,
-      required: true,
+      required: needsDetails,
     },
     description: {
       type: String,

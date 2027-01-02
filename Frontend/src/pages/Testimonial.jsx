@@ -1,162 +1,71 @@
-import React, { useEffect, useState } from "react";
-import axios from "axios";
-import { Card, CardContent, CardFooter } from "@/components/ui/card";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useEffect, useState } from "react";
 import { FaStar } from "react-icons/fa";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-// Build a usable avatar URL: pass-through absolute URLs, prefix server-stored paths.
-const resolveAvatar = (avatar, name) => {
-  if (!avatar) return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}`;
-  if (/^https?:\/\//.test(avatar)) return avatar;
-  return `${API_BASE_URL}/${avatar}`;
-};
-
-// Import Swiper React components and styles
-import { Swiper, SwiperSlide } from "swiper/react";
 import { Pagination } from "swiper/modules";
+import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/pagination";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Card, CardContent } from "@/components/ui/card";
+import api from "@/lib/api";
+import { mediaUrl } from "@/lib/media";
 
+// Shows real reviews only. With none to show, the whole section is hidden.
 const Testimonial = () => {
-  // Sample testimonial data — used as a fallback until real ones are added.
-  const fallbackTestimonials = [
-    {
-      name: "Rajesh Sharma",
-      role: "Home Buyer, Pune",
-      avatar: "",
-      rating: 5,
-      text: "From site visit to registration, the RSUS team handled everything professionally. They found us the perfect 3BHK within our budget and the whole process was transparent and stress-free.",
-    },
-    {
-      name: "Priya Deshmukh",
-      role: "Property Investor",
-      avatar: "",
-      rating: 5,
-      text: "I've worked with several builders, but their attention to detail and honest communication really stood out. The construction quality of my villa exceeded my expectations.",
-    },
-    {
-      name: "Amit Verma",
-      role: "First-time Buyer",
-      avatar: "",
-      rating: 5,
-      text: "As a first-time buyer I had a hundred questions, and the team patiently answered every one. They genuinely care about getting you the right home, not just closing a deal.",
-    },
-    {
-      name: "Sneha Patil",
-      role: "Homeowner",
-      avatar: "",
-      rating: 5,
-      text: "They built our dream home exactly as promised — on time and within budget. The craftsmanship and finishing are top-notch. Highly recommended for anyone building from scratch.",
-    },
-    {
-      name: "Vikram Singh",
-      role: "Commercial Client",
-      avatar: "",
-      rating: 5,
-      text: "Handed over our commercial space ahead of schedule with excellent quality. Their project management and on-site supervision are truly reliable.",
-    },
-    {
-      name: "Anjali Mehta",
-      role: "Seller",
-      avatar: "",
-      rating: 5,
-      text: "Sold my property faster than I expected and at a great price. Professional, trustworthy, and always reachable. Couldn't have asked for a smoother experience.",
-    },
-  ];
-
-  const [testimonials, setTestimonials] = useState(fallbackTestimonials);
+  const [testimonials, setTestimonials] = useState([]);
 
   useEffect(() => {
     let active = true;
-    axios
-      .get(`${API_BASE_URL}/api/v1/testimonial/get-all`)
-      .then((res) => {
-        const data = res.data?.data || [];
-        if (active && data.length > 0) {
-          setTestimonials(
-            data.map((t) => ({
-              name: t.name,
-              role: t.role || "Customer",
-              avatar: resolveAvatar(t.avatar, t.name),
-              rating: t.rating || 5,
-              text: t.text,
-            }))
-          );
-        }
-      })
-      .catch(() => {
-        /* keep fallback testimonials on error */
-      });
+    api
+      .get("/testimonial/get-all")
+      .then((res) => active && setTestimonials(res.data?.data || []))
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  return (
-    <>
-    <div className="py-15 ">
-      <div className="max-w-7xl  mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <div className="flex flex-col gap-3 items-center justify-center ">
-      <span className='text-[#1563df] font-semibold text-[15px]'>Our Testimonials</span>
-        <h2 className="md:text-4xl text-3xl font-bold ">What's People Say's</h2>
-        </div>
-        
-        <div className="mt-9">
-          <Swiper
-            modules={[Pagination]}
-            spaceBetween={24}
-            slidesPerView={1}
-            breakpoints={{
-              640: {
-                slidesPerView: 2,
-              },
-              1024: {
-                slidesPerView: 3,
-              },
-            }}
-            pagination={{
-              clickable: true,
-              el: ".swiper-pagination",
-              bulletClass: "swiper-pagination-bullet",
-              bulletActiveClass: "swiper-pagination-bullet-active",
-            }}
-            className="mySwiper"
-          >
-            {testimonials.map((testimonial, index) => (
-              <SwiperSlide key={index}>
-                <Card className="bg-white shadow-lg rounded-lg overflow-hidden h-full">
-                  <CardContent className="p-0">
-                    <div className=" p-6 text-center">
-                      <p className="italic">"{testimonial.text}"</p>
-                    </div>
-                    <CardFooter className="flex items-center p-6">
-                      <Avatar className="w-16 h-16 border-4 border-gray-300">
-                        <AvatarImage src={testimonial.avatar} alt={testimonial.name} />
-                        <AvatarFallback>{testimonial.name[0]}</AvatarFallback>
-                      </Avatar>
-                      <div className="ml-4">
-                        <p className="text-gray-900 font-semibold text-lg">{testimonial.name}</p>
-                        <p className="text-gray-600 text-sm">{testimonial.role}</p>
-                        <div className="flex mt-1">
-                          {[...Array(testimonial.rating)].map((_, i) => (
-                            <FaStar key={i} className="text-yellow-400" />
-                          ))}
-                        </div>
-                      </div>
-                    </CardFooter>
-                  </CardContent>
-                </Card>
-              </SwiperSlide>
-            ))}
-          </Swiper>
-          {/* Custom pagination container */}
-          <div className="swiper-pagination mt-6 flex justify-center"></div>
-        </div>
-      </div>
-    </div>
-    </>
-  )
-}
+  if (!testimonials.length) return null;
 
-export default Testimonial
+  return (
+    <section className="mx-auto max-w-7xl px-4 py-15 text-center sm:px-6 lg:px-8">
+      <span className="text-[15px] font-semibold text-[#1257c4]">Our Testimonials</span>
+      <h2 className="mt-3 text-3xl font-bold md:text-4xl">What Our Clients Say</h2>
+
+      <Swiper
+        modules={[Pagination]}
+        spaceBetween={24}
+        slidesPerView={1}
+        breakpoints={{ 640: { slidesPerView: 2 }, 1024: { slidesPerView: 3 } }}
+        pagination={{ clickable: true }}
+        className="mt-9"
+      >
+        {testimonials.map(({ _id, name, role, text, avatar, rating = 5 }) => (
+          <SwiperSlide key={_id} className="h-auto pb-4">
+            <Card className="h-full bg-white shadow-md">
+              <CardContent className="flex h-full flex-col justify-between gap-6">
+                <blockquote className="italic">"{text}"</blockquote>
+                <div className="flex items-center gap-4 text-left">
+                  <Avatar className="h-14 w-14 border-2 border-gray-300">
+                    {avatar && <AvatarImage src={mediaUrl(avatar)} alt="" />}
+                    <AvatarFallback>{name?.[0]?.toUpperCase()}</AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="text-lg font-semibold text-gray-900">{name}</p>
+                    <p className="text-sm text-gray-600">{role}</p>
+                    <div role="img" aria-label={`${rating} out of 5 stars`} className="mt-1 flex">
+                      {[...Array(rating)].map((_, i) => (
+                        <FaStar key={i} className="text-amber-500" />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </SwiperSlide>
+        ))}
+      </Swiper>
+    </section>
+  );
+};
+
+export default Testimonial;

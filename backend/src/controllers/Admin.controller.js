@@ -1,163 +1,93 @@
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
 const Admin = require("../models/auth.model.js");
+const Gallery = require("../models/gallery.model.js");
+const Home = require("../models/home.model.js");
+const Land = require("../models/land.model.js");
+const { readAccessToken } = require("../middelware/adminAuth.middelware.js");
 const { ApiError } = require("../utils/ApiError.utils.js");
 const { ApiResponse } = require("../utils/ApiResponse.utils.js");
 const { asyncHandler } = require("../utils/asyncHandler.utils.js");
-const Land = require("../models/land.model.js");
-const Home = require("../models/home.model.js");
-const Gallery = require("../models/gallery.model.js");
-const jwt = require("jsonwebtoken");
+const {
+  clearSessionCookies,
+  setSessionCookie,
+} = require("../utils/cookies.utils.js");
+const { parseList } = require("../utils/media.utils.js");
+const { requireOneOf, requireText } = require("../utils/validate.utils.js");
 
-const generateAccessAndRefreshTokens = async (adminId) => {
-  try {
-    const admin = await Admin.findById(adminId);
-    const refreshToken = admin.generateRefreshToken();
-    const accessToken = admin.generateAccessToken();
-
-    admin.refreshToken = refreshToken;
-    await admin.save({ validateBeforeSave: false });
-    return { accessToken, refreshToken };
-  } catch (error) {
-    throw new ApiError(500, "Token not generated");
-  }
-};
-
-const registerAdmin = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
-
-  if (!email || !password || email.trim() === "" || password.trim() === "") {
-    throw new ApiError(400, "All fields are required");
-  }
-
-  const isAlreadyExist = await Admin.findOne({ email });
-  if (isAlreadyExist) {
-    throw new ApiError(409, "Admin Already Exists");
-  }
-
-  const admin = await Admin.create({ email, password });
-  if (!admin) {
-    throw new ApiError(500, "Admin not created");
-  }
-
-  const createdAdmin = await Admin.findById(admin._id).select("-password");
-  if (!createdAdmin) {
-    throw new ApiError(500, "Admin not created");
-  }
-
-  return res
-    .status(201)
-    .json(new ApiResponse(201, createdAdmin, "Admin Created"));
-});
+// Compared against when the email is unknown, so both cases take equally long.
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
 const loginAdmin = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
-
-  if (!email || !password) {
-    throw new ApiError(400, "All fields are required");
+  const email = requireText(req.body?.email, "Email", 254);
+  const { password } = req.body;
+  if (typeof password !== "string" || !password) {
+    throw new ApiError(400, "Password is required");
   }
 
-  const existedAdmin = await Admin.findOne({ email });
-  if (!existedAdmin) {
-    throw new ApiError(404, "Admin not found");
-  }
+  const admin = await Admin.findOne({ email });
+  const correct = admin
+    ? await admin.isPasswordCorrect(password)
+    : (await bcrypt.compare(password, DUMMY_HASH), false);
+  if (!correct) throw new ApiError(401, "Incorrect email or password");
 
-  const isPasswordCorrect = await existedAdmin.isPasswordCorrect(password);
-  if (!isPasswordCorrect) {
-    throw new ApiError(400, "Invalid credentials");
-  }
+  const refreshToken = admin.generateRefreshToken();
+  admin.refreshToken = Admin.hashToken(refreshToken);
+  await admin.save();
 
-  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(
-    existedAdmin._id
+  setSessionCookie(res, "accessToken", admin.generateAccessToken());
+  setSessionCookie(res, "refreshToken", refreshToken);
+  res.json(
+    new ApiResponse(200, { admin: { email: admin.email } }, "Logged in")
   );
-
-  const loggedInAdmin = await Admin.findById(existedAdmin._id).select(
-    "-password -refreshToken"
-  );
-
-  const options = {
-    httpOnly: true,
-    secure: false,
-    sameSite: "lax",
-  };
-
-  return res
-    .status(200)
-    .cookie("refreshToken", refreshToken, options)
-    .cookie("accessToken", accessToken, options)
-    .json(
-      new ApiResponse(
-        200,
-        { admin: loggedInAdmin, accessToken, refreshToken },
-        "Admin Logged In"
-      )
-    );
 });
 
-const logoutAdmin = asyncHandler(async (req, res) => {
-  await Admin.findByIdAndUpdate(
-    req.user?._id,
-    { $set: { refreshToken: undefined } },
-    { new: true }
-  );
-
-  const options = {
-    httpOnly: true,
-    secure: false,
-    sameSite: "lax",
-  };
-
-  return res
-    .status(200)
-    .clearCookie("accessToken", options)
-    .clearCookie("refreshToken", options)
-    .json(new ApiResponse(200, {}, "Admin logged out successfully"));
-});
+const getCurrentAdmin = (req, res) =>
+  res.json(new ApiResponse(200, { email: req.user.email }, "Logged in"));
 
 const refreshAccessToken = asyncHandler(async (req, res) => {
-  const incomingRefreshToken =
-    req.cookies.refreshToken || req.body.refreshToken;
+  const token = req.cookies?.refreshToken;
+  if (!token) throw new ApiError(401, "Please log in");
 
-  if (!incomingRefreshToken) {
-    throw new ApiError(401, "Unauthorized request");
-  }
-
+  let payload;
   try {
-    const decodedToken = jwt.verify(
-      incomingRefreshToken,
-      process.env.REFRESH_TOKEN_SECRET
-    );
-
-    const admin = await Admin.findById(decodedToken?._id);
-    if (!admin) {
-      throw new ApiError(401, "Invalid Refresh Token");
-    }
-
-    if (incomingRefreshToken !== admin?.refreshToken) {
-      throw new ApiError(401, "Refresh Token is expired");
-    }
-
-    const options = {
-      httpOnly: true,
-      secure: false,
-      sameSite: "lax",
-    };
-
-    const { accessToken, refreshToken: newRefreshToken } =
-      await generateAccessAndRefreshTokens(admin._id);
-
-    return res
-      .status(200)
-      .cookie("accessToken", accessToken, options)
-      .cookie("refreshToken", newRefreshToken, options)
-      .json(
-        new ApiResponse(
-          200,
-          { accessToken, refreshToken: newRefreshToken },
-          "Access Token Refreshed Successfully"
-        )
-      );
-  } catch (error) {
-    throw new ApiError(401, error?.message || "Invalid Refresh Token");
+    payload = jwt.verify(token, process.env.REFRESH_TOKEN_SECRET);
+  } catch {
+    throw new ApiError(401, "Your session has expired. Please log in again");
   }
+
+  const admin = await Admin.findById(payload._id);
+  if (
+    !admin ||
+    payload.tokenVersion !== admin.tokenVersion ||
+    Admin.hashToken(token) !== admin.refreshToken
+  ) {
+    throw new ApiError(401, "Your session has ended. Please log in again");
+  }
+
+  setSessionCookie(res, "accessToken", admin.generateAccessToken());
+  res.json(new ApiResponse(200, { email: admin.email }, "Session renewed"));
+});
+
+// Works with an expired token too, so logging out never fails.
+const logoutAdmin = asyncHandler(async (req, res) => {
+  try {
+    const payload = jwt.verify(
+      readAccessToken(req) || "",
+      process.env.ACCESS_TOKEN_SECRET,
+      {
+        ignoreExpiration: true,
+      }
+    );
+    await Admin.updateOne(
+      { _id: payload._id, tokenVersion: payload.tokenVersion },
+      { $inc: { tokenVersion: 1 }, $unset: { refreshToken: 1 } }
+    );
+  } catch (error) {
+    if (!(error instanceof jwt.JsonWebTokenError)) throw error;
+  }
+  clearSessionCookies(res);
+  res.json(new ApiResponse(200, {}, "Logged out"));
 });
 
 const getAdminAllProperties = asyncHandler(async (req, res) => {
@@ -165,66 +95,65 @@ const getAdminAllProperties = asyncHandler(async (req, res) => {
     Land.find({ isDelete: false }).sort({ createdAt: -1 }).lean(),
     Home.find({ isDelete: false }).sort({ createdAt: -1 }).lean(),
   ]);
-
   const properties = [
-    ...lands.map((l) => ({ ...l, type: "Land" })),
-    ...homes.map((h) => ({ ...h, type: "Home" })),
-  ];
-
-  res
-    .status(200)
-    .json(
-      new ApiResponse(200, properties, "All properties fetched successfully")
-    );
+    ...lands.map((land) => ({ ...land, type: "Land" })),
+    ...homes.map((home) => ({ ...home, type: "Home" })),
+  ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  res.json(new ApiResponse(200, properties, "Properties fetched"));
 });
 
-// Mark a property as Sold and copy it into the public Showcase (sold category).
+// Marks a listing as sold and copies it into the public showcase.
 const markPropertySold = asyncHandler(async (req, res) => {
-  const { id, type, sold_price, sold_date } = req.body;
-
-  if (!id || !["Home", "Land"].includes(type)) {
-    throw new ApiError(400, "Valid property id and type are required");
-  }
-  if (!sold_price || !sold_date) {
-    throw new ApiError(400, "Sold price and sold date are required");
+  const { sold_date } = req.body;
+  const id = requireText(req.body.id, "Property ID");
+  const type = requireOneOf(req.body.type, ["Home", "Land"], "Property type");
+  const sold_price = requireText(
+    String(req.body.sold_price ?? ""),
+    "Sold price"
+  );
+  if (!sold_date || Number.isNaN(Date.parse(sold_date))) {
+    throw new ApiError(400, "A valid sold date is required");
   }
 
   const Model = type === "Land" ? Land : Home;
-  const property = await Model.findById(id);
-  if (!property || property.isDelete) {
-    throw new ApiError(404, "Property not found");
+  // One atomic step, so two clicks cannot create two showcase items.
+  const before = await Model.findOneAndUpdate(
+    { _id: id, isDelete: false, status: { $ne: "Sold" } },
+    { status: "Sold" }
+  );
+  if (!before)
+    throw new ApiError(409, "Property not found, or already marked as sold");
+
+  let gallery;
+  try {
+    gallery = await Gallery.create({
+      category: "sold",
+      name: before.title,
+      location: before.location || before.fullAddress,
+      description: before.description,
+      images: before.images,
+      tags: parseList(before.nearby),
+      sold_price,
+      sold_date,
+    });
+  } catch (error) {
+    await Model.updateOne({ _id: id }, { status: before.status });
+    throw error;
   }
-
-  // Mark the listing as sold.
-  property.status = "Sold";
-  await property.save();
-
-  // Create the matching Showcase (sold) entry, reusing the property's media.
-  const gallery = await Gallery.create({
-    category: "sold",
-    name: property.title,
-    location: property.location || property.fullAddress,
-    description: property.description,
-    images: property.images,
-    tags: property.nearby || [],
-    sold_price: sold_price.toString(),
-    sold_date,
-  });
-
-  res.status(200).json(
+  res.json(
     new ApiResponse(
       200,
-      { property, gallery },
+      { gallery },
       "Property marked as sold and added to showcase"
     )
   );
 });
 
 module.exports = {
-  registerAdmin,
   loginAdmin,
   logoutAdmin,
   refreshAccessToken,
+  getCurrentAdmin,
   getAdminAllProperties,
   markPropertySold,
 };

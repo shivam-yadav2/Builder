@@ -1,58 +1,47 @@
-import React from "react";
+import { ExternalLink } from "lucide-react";
+import DetailRows from "./DetailRows";
 
-const MapLocation = ({ location }) => {
-  if (!location) return null;
-
-  // Combine full address for Google Maps search query
-  const fullAddress = `${location.fullAddress}, ${location.city}, ${location.state}, ${location.pincode}`;
-
-  // Encode for URL safety
-  const mapQuery = encodeURIComponent(fullAddress);
+const MapLocation = ({ property }) => {
+  const { fullAddress, city, state, pincode, landmark, locality, locationLink, location } =
+    property;
+  const query = encodeURIComponent(
+    [fullAddress || location, city, state, pincode].filter(Boolean).join(", ")
+  );
+  // Only ordinary web links are followed.
+  const link = /^https?:\/\//i.test(locationLink || "")
+    ? locationLink
+    : `https://www.google.com/maps/search/?api=1&query=${query}`;
 
   return (
-    <div className="border border-gray-300 rounded-2xl mt-4 p-4 sm:p-6">
-      <h1 className="font-semibold text-xl sm:text-2xl pb-4 sm:pb-6">Map Location</h1>
-
+    <section className="mt-4 rounded-2xl border border-gray-300 p-4 sm:p-6">
+      <h2 className="pb-4 text-xl font-semibold sm:text-2xl">Map Location</h2>
       <iframe
-        title="Google Map"
-        className="w-full h-[30vh] lg:h-[70vh] rounded-xl mb-6"
-        src={`https://www.google.com/maps?q=${mapQuery}&output=embed`}
-        allowFullScreen=""
+        title={`Map of ${fullAddress || location}`}
+        className="mb-3 h-[30vh] w-full rounded-xl lg:h-[45vh]"
+        src={`https://www.google.com/maps?q=${query}&output=embed`}
+        allowFullScreen
         loading="lazy"
         referrerPolicy="no-referrer-when-downgrade"
-      ></iframe>
-
-      <div className="sm:grid grid-cols-2 gap-6 text-sm sm:text-base">
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <span className="font-semibold">Address</span>
-            <span>{location.fullAddress}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="font-semibold">City</span>
-            <span>{location.city}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="font-semibold">State</span>
-            <span>{location.state}</span>
-          </div>
-        </div>
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <span className="font-semibold">Postal Code</span>
-            <span>{location.pincode}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="font-semibold">Landmark</span>
-            <span>{location.landmark}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="font-semibold">Locality</span>
-            <span>{location.locality}</span>
-          </div>
-        </div>
-      </div>
-    </div>
+      />
+      <a
+        href={link}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mb-6 inline-flex min-h-11 items-center gap-1 font-semibold text-emerald-800 underline"
+      >
+        Open in Maps <ExternalLink className="size-4" />
+      </a>
+      <DetailRows
+        rows={[
+          ["Address", fullAddress || location],
+          ["Locality", locality],
+          ["Landmark", landmark],
+          ["City", city],
+          ["State", state],
+          ["Pincode", pincode],
+        ]}
+      />
+    </section>
   );
 };
 

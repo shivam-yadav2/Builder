@@ -1,78 +1,51 @@
 const multer = require("multer");
 const { ApiError } = require("../utils/ApiError.utils.js");
+const { removeUploads } = require("../utils/media.utils.js");
 
-const send = (res, statusCode, message, errors = [], stack) =>
-  res.status(statusCode).json({
-    statusCode,
-    message,
-    success: false,
-    errors,
-    data: null,
-    ...(process.env.NODE_ENV === "development" && stack ? { stack } : {}),
-  });
-
-const errorHandler = (err, req, res, next) => {
-  // 1. Structured, intentional API errors
-  if (err instanceof ApiError) {
-    return send(res, err.statusCode, err.message, err.errors, err.stack);
-  }
-
-  // 2. Multer upload errors (e.g. too many images, file too large)
-  if (err instanceof multer.MulterError) {
-    let message;
-    switch (err.code) {
-      case "LIMIT_UNEXPECTED_FILE":
-        message = "You uploaded too many images. Please upload a maximum of 15.";
-        break;
-      case "LIMIT_FILE_SIZE":
-        message = "One of the files is too large to upload.";
-        break;
-      case "LIMIT_FILE_COUNT":
-        message = "Too many files uploaded.";
-        break;
-      default:
-        message = err.message || "File upload failed.";
-    }
-    return send(res, 400, message, [], err.stack);
-  }
-
-  // 3. Mongoose schema validation (required fields, min, enum, etc.)
-  if (err.name === "ValidationError") {
-    const messages = Object.values(err.errors || {}).map((e) => e.message);
-    return send(
-      res,
-      400,
-      messages.join(", ") || "Validation failed",
-      messages,
-      err.stack
-    );
-  }
-
-  // 4. Mongoose invalid ObjectId / type cast
-  if (err.name === "CastError") {
-    return send(res, 400, `Invalid value for "${err.path}".`, [], err.stack);
-  }
-
-  // 5. Mongoose duplicate key
-  if (err.code === 11000) {
-    const field = Object.keys(err.keyValue || {}).join(", ");
-    return send(
-      res,
-      409,
-      field ? `A record with this ${field} already exists.` : "Duplicate entry.",
-      [],
-      err.stack
-    );
-  }
-
-  // 6. Fallback — still surface the real message instead of a blanket 500 text
-  return send(
-    res,
-    err.statusCode || 500,
-    err.message || "Internal Server Error",
-    [],
-    err.stack
-  );
+const UPLOAD_MESSAGES = {
+  LIMIT_UNEXPECTED_FILE:
+    "You uploaded too many files. Please check the maximum for this form",
+  LIMIT_FILE_SIZE: "One of the files is too large (images 10 MB, videos 50 MB)",
+  LIMIT_FILE_COUNT: "You uploaded too many files. The maximum is 15",
 };
 
-module.exports = { errorHandler };
+const describe = (err) => {
+  if (err instanceof ApiError) return [err.statusCode, err.message, err.errors];
+  if (err instanceof multer.MulterError) {
+    return [400, UPLOAD_MESSAGES[err.code] || "File upload failed"];
+  }
+  if (err.name === "ValidationError") {
+    const messages = Object.values(err.errors || {}).map((e) => e.message);
+    return [400, messages.join(", ") || "Validation failed", messages];
+  }
+  if (err.name === "CastError") return [400, `Invalid value for "${err.path}"`];
+  if (err.code === 11000) {
+    const fields = Object.keys(err.keyValue || {}).join(", ");
+    return [
+      409,
+      fields
+        ? `A record with this ${fields} already exists`
+        : "Duplicate entry",
+    ];
+  }
+  if (err.type === "entity.parse.failed")
+    return [400, "The request body is not valid JSON"];
+  if (err.type === "entity.too.large") return [413, "The request is too large"];
+  return [500, "Something went wrong. Please try again"];
+};
+
+// eslint-disable-next-line no-unused-vars
+const errorHandler = async (err, req, res, next) => {
+  await removeUploads(req);
+  const [statusCode, message, errors = []] = describe(err);
+  // Details stay in the server log and never reach the browser.
+  if (statusCode >= 500) console.error(err);
+  if (res.headersSent) return res.end();
+  return res
+    .status(statusCode)
+    .json({ statusCode, message, success: false, errors, data: null });
+};
+
+const notFound = (req, res, next) => next(new ApiError(404, "Not found"));
+
+module.exports = { errorHandler, notFound };

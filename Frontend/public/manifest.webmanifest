@@ -1,11 +1,10 @@
 {
-  "name": "RSUS B2S Admin Panel",
+  "name": "RSUS B2S Admin",
   "short_name": "RSUS Admin",
-  "description": "Admin dashboard for RSUS B2S Builders & Construction — manage properties, showcase and enquiries.",
-  "start_url": "/admin",
+  "description": "Manage enquiries, properties and photos.",
+  "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
   "background_color": "#ffffff",
   "theme_color": "#004e2e",
   "icons": [
@@ -26,6 +25,24 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "id": "/admin",
+  "categories": [
+    "business"
+  ],
+  "shortcuts": [
+    {
+      "name": "Enquiries",
+      "url": "/dashboard/enquiries"
+    },
+    {
+      "name": "Add property",
+      "url": "/dashboard/add_property"
+    },
+    {
+      "name": "Upload photos",
+      "url": "/dashboard/gallery"
     }
   ]
 }

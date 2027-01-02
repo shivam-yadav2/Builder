@@ -1,63 +1,50 @@
-const mongoose = require("mongoose");
+const crypto = require("crypto");
 const bcrypt = require("bcrypt");
-const { Schema } = mongoose;
-const jwt = require('jsonwebtoken');
-const AdminSchema = new Schema(
+const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
+
+const AdminSchema = new mongoose.Schema(
   {
-    email: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    password: {
-      type: String,
-      required: [true, "Password is Required"],
-    },
+    email: { type: String, required: true, trim: true, unique: true },
+    password: { type: String, required: [true, "Password is required"] },
+    // Only a hash is stored, so a database leak does not expose live sessions.
+    refreshToken: { type: String },
+    tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
 
-
-// Hash password before saving
-AdminSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
-  this.password = await bcrypt.hash(this.password, 10);
-  next();
+AdminSchema.pre("save", async function hashPassword() {
+  if (this.isModified("password")) {
+    this.password = await bcrypt.hash(this.password, 10);
+  }
 });
 
-// Method to check password correctness
-AdminSchema.methods.isPasswordCorrect = async function (password) {
-  return await bcrypt.compare(password, this.password);
+AdminSchema.statics.hashToken = (token) =>
+  crypto.createHash("sha256").update(token).digest("hex");
+
+AdminSchema.methods.isPasswordCorrect = function isPasswordCorrect(password) {
+  return bcrypt.compare(password, this.password);
 };
 
-// Generate Access Token
-AdminSchema.methods.generateAccessToken = function () {
-  console.log("in the token function")
-    return jwt.sign(
-        {
-            _id: this._id,
-            email: this.email,
-        },
-        process.env.ACCESS_TOKEN_SECRET,
-        {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRY
-        }
-    );
+AdminSchema.methods.generateAccessToken = function generateAccessToken() {
+  return jwt.sign(
+    { _id: this._id, email: this.email, tokenVersion: this.tokenVersion },
+    process.env.ACCESS_TOKEN_SECRET,
+    { expiresIn: process.env.ACCESS_TOKEN_EXPIRY || "1h" }
+  );
 };
 
-// Generate Refresh Token
-AdminSchema.methods.generateRefreshToken = function () {
-    return jwt.sign(
-        {
-            _id: this._id,
-        },
-        process.env.REFRESH_TOKEN_SECRET,
-        {
-            expiresIn: process.env.REFRESH_TOKEN_EXPIRY
-        }
-    );
+AdminSchema.methods.generateRefreshToken = function generateRefreshToken() {
+  return jwt.sign(
+    {
+      _id: this._id,
+      tokenVersion: this.tokenVersion,
+      jti: crypto.randomUUID(),
+    },
+    process.env.REFRESH_TOKEN_SECRET,
+    { expiresIn: process.env.REFRESH_TOKEN_EXPIRY || "10d" }
+  );
 };
 
-// Exporting the Admin model
 module.exports = mongoose.model("Admin", AdminSchema);
-

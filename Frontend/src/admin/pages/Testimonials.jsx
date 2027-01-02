@@ -1,281 +1,234 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import Cookies from 'js-cookie';
-import { toast } from 'sonner';
-import { Plus, Pencil, Trash2, Loader2, Star } from 'lucide-react';
+import { useCallback, useEffect, useState } from "react";
+import { Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import ConfirmDialog from "@admin/components/ConfirmDialog";
+import EditorDialog from "@admin/components/EditorDialog";
+import Field from "@admin/components/Field";
+import LoadError from "@admin/components/LoadError";
+import PageHeader from "@admin/components/PageHeader";
+import adminApi, { errorMessage } from "@admin/lib/api";
+import { Button } from "@/components/ui/button";
+import { shrinkImage } from "@/lib/image";
+import { mediaUrl } from "@/lib/media";
 
-import { Card, CardContent, CardHeader, CardTitle } from '@admin/components/ui/card';
-import { Button } from '@admin/components/ui/button';
-import { Input } from '@admin/components/ui/input';
-import { Label } from '@admin/components/ui/label';
-import { Textarea } from '@admin/components/ui/textarea';
-import { Avatar, AvatarFallback, AvatarImage } from '@admin/components/ui/avatar';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@admin/components/ui/dialog';
+const RATINGS = [1, 2, 3, 4, 5];
 
-const API = import.meta.env.VITE_API_BASE_URL;
-
-const FieldLabel = ({ children, required, hint }) => (
-  <div className="mb-1">
-    <Label className="text-sm font-medium text-gray-800">
-      {children}
-      {required && <span className="ml-0.5 text-red-500">*</span>}
-    </Label>
-    {hint && <p className="mt-0.5 text-xs text-gray-500">{hint}</p>}
+const Stars = ({ value, onChange }) => (
+  <div role="group" aria-label="Rating" className="flex">
+    {RATINGS.map((rating) => (
+      <button
+        key={rating}
+        type="button"
+        aria-label={`${rating} stars`}
+        aria-pressed={value === rating}
+        onClick={() => onChange(rating)}
+        className="flex size-11 items-center justify-center"
+      >
+        <Star
+          className={`size-7 ${rating <= value ? "fill-amber-400 text-amber-500" : "text-gray-400"}`}
+        />
+      </button>
+    ))}
   </div>
 );
 
-const emptyForm = { name: '', role: 'Customer', rating: 5, text: '' };
+const ReviewEditor = ({ item, onClose, onSaved }) => {
+  const [values, setValues] = useState({
+    name: item.name || "",
+    role: item.role || "",
+    text: item.text || "",
+    rating: item.rating || 5,
+  });
+  const [photo, setPhoto] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const set = (name) => (value) => setValues((now) => ({ ...now, [name]: value }));
 
-const Testimonials = () => {
-  const [items, setItems] = useState([]);
-  const [formData, setFormData] = useState(emptyForm);
-  const [avatar, setAvatar] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleteItem, setDeleteItem] = useState(null);
-
-  useEffect(() => {
-    fetchItems();
-  }, []);
-
-  const fetchItems = async () => {
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const found = {};
+    if (!values.name.trim()) found.name = "Write the client's name";
+    if (!values.text.trim()) found.text = "Write what the client said";
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setBusy(true);
     try {
-      const res = await axios.get(`${API}/api/v1/testimonial/get-all`);
-      setItems(res.data.data || []);
-    } catch {
-      toast.error('Failed to fetch testimonials');
+      const form = new FormData();
+      Object.entries(values).forEach(([name, value]) => form.append(name, value));
+      if (item._id) form.append("id", item._id);
+      if (photo) form.append("avatar", await shrinkImage(photo));
+      await adminApi.post(item._id ? "/testimonial/update" : "/testimonial/add", form);
+      toast.success("Review saved");
+      onSaved();
+    } catch (error) {
+      toast.error(errorMessage(error, "It was not saved"));
+      setBusy(false);
     }
   };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const resetForm = () => {
-    setFormData(emptyForm);
-    setAvatar(null);
-    setIsEditing(false);
-    setEditingId(null);
-  };
-
-  const handleEdit = (item) => {
-    setFormData({
-      name: item.name || '',
-      role: item.role || 'Customer',
-      rating: item.rating || 5,
-      text: item.text || '',
-    });
-    setAvatar(null);
-    setIsEditing(true);
-    setEditingId(item._id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!formData.name.trim() || !formData.text.trim()) {
-      toast.error('Name and testimonial text are required');
-      return;
-    }
-
-    const form = new FormData();
-    form.append('name', formData.name);
-    form.append('role', formData.role);
-    form.append('rating', formData.rating);
-    form.append('text', formData.text);
-    if (avatar) form.append('avatar', avatar);
-
-    const config = {
-      headers: {
-        Authorization: `Bearer ${Cookies.get('accessTokenAdmin')}`,
-        'Content-Type': 'multipart/form-data',
-      },
-    };
-
-    setSubmitting(true);
-    try {
-      if (isEditing) {
-        form.append('id', editingId);
-        await axios.post(`${API}/api/v1/testimonial/update`, form, config);
-        toast.success('Testimonial updated');
-      } else {
-        await axios.post(`${API}/api/v1/testimonial/add`, form, config);
-        toast.success('Testimonial added');
-      }
-      resetForm();
-      fetchItems();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Something went wrong');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const confirmDelete = async () => {
-    const id = deleteItem._id;
-    setDeleteItem(null);
-    await toast.promise(
-      axios.post(
-        `${API}/api/v1/testimonial/delete`,
-        { id },
-        { headers: { Authorization: `Bearer ${Cookies.get('accessTokenAdmin')}` } }
-      ),
-      {
-        loading: 'Deleting...',
-        success: () => {
-          fetchItems();
-          return 'Testimonial deleted';
-        },
-        error: 'Failed to delete',
-      }
-    );
-  };
-
-  const avatarUrl = (a, name) =>
-    a
-      ? /^https?:\/\//.test(a)
-        ? a
-        : `${API}/${a}`
-      : `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'C')}`;
 
   return (
-    <div className="p-6 space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Testimonials</h1>
-        <p className="text-sm text-gray-500">
-          Real client reviews shown on the public homepage — strong trust signal.
+    <EditorDialog
+      title={item._id ? "Edit review" : "Add review"}
+      description="Shown on the homepage. Use only real words from real clients."
+      busy={busy}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+    >
+      <Stars value={values.rating} onChange={set("rating")} />
+      <Field
+        label="What the client said"
+        rows={4}
+        value={values.text}
+        onChange={set("text")}
+        error={errors.text}
+        required
+      />
+      <Field
+        label="Client's name"
+        value={values.name}
+        onChange={set("name")}
+        error={errors.name}
+        required
+      />
+      <Field
+        label="About the client"
+        value={values.role}
+        onChange={set("role")}
+        placeholder="e.g. Home buyer, Lucknow"
+      />
+      <label className="block text-sm font-semibold text-gray-800">
+        Photo (optional)
+        <input
+          type="file"
+          onChange={(event) => setPhoto(event.target.files[0] || null)}
+          className="mt-1 block w-full rounded-xl border-2 border-gray-300 p-2 text-sm font-normal file:mr-3 file:min-h-9 file:rounded-lg file:border-0 file:bg-gray-200 file:px-4"
+        />
+      </label>
+    </EditorDialog>
+  );
+};
+
+const Testimonials = () => {
+  const [picked, setPicked] = useState(null);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  // "?add=1" opens the form straight away from the Add menu.
+  const [params, setParams] = useSearchParams();
+  const editing = params.get("add") ? {} : picked;
+  const setEditing = (item) => {
+    setPicked(item);
+    if (params.get("add")) setParams({}, { replace: true });
+  };
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await adminApi.get("/testimonial/get-all");
+      setItems(res.data.data || []);
+      setError("");
+    } catch (err) {
+      setError(errorMessage(err, "Could not load reviews."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await adminApi.post("/testimonial/delete", { id: toDelete._id });
+      setItems((all) => all.filter((item) => item._id !== toDelete._id));
+      toast.success("Review deleted");
+      setToDelete(null);
+    } catch (err) {
+      toast.error(errorMessage(err, "It was not deleted"));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Reviews">
+        <Button
+          onClick={() => setEditing({})}
+          className="min-h-11 bg-emerald-800 hover:bg-emerald-900"
+        >
+          <Plus /> Add review
+        </Button>
+      </PageHeader>
+      {error && <LoadError message={error} onRetry={load} />}
+      {!items.length && !error && (
+        <p className="py-16 text-center text-gray-600">
+          {loading ? "Loading reviews..." : "No reviews yet. Add what a happy client told you."}
         </p>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            {isEditing ? <Pencil className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
-            {isEditing ? 'Edit Testimonial' : 'Add Testimonial'}
-          </CardTitle>
-          <p className="text-sm text-gray-500">
-            Fields marked <span className="text-red-500">*</span> are required.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
-                <FieldLabel required hint="Client's full name">Name</FieldLabel>
-                <Input name="name" value={formData.name} onChange={handleChange} placeholder="e.g., Rahul Sharma" />
-              </div>
-              <div>
-                <FieldLabel hint="Role or city (optional)">Role</FieldLabel>
-                <Input name="role" value={formData.role} onChange={handleChange} placeholder="e.g., Home Buyer, Pune" />
-              </div>
-              <div>
-                <FieldLabel hint="1 to 5 stars">Rating</FieldLabel>
-                <Input
-                  type="number"
-                  name="rating"
-                  min={1}
-                  max={5}
-                  value={formData.rating}
-                  onChange={handleChange}
+      )}
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {items.map((item) => (
+          <li key={item._id} className="flex flex-col rounded-2xl border bg-white p-4">
+            <p className="text-amber-700" aria-label={`${item.rating} out of 5 stars`} role="img">
+              {"★".repeat(item.rating || 5)}
+            </p>
+            <p className="my-2 flex-1 text-gray-800">{item.text}</p>
+            <div className="flex items-center gap-3">
+              {item.avatar && (
+                <img
+                  src={mediaUrl(item.avatar)}
+                  alt=""
+                  className="size-10 rounded-full object-cover"
                 />
-              </div>
-              <div>
-                <FieldLabel hint="Optional client photo">Avatar</FieldLabel>
-                <Input type="file" accept="image/*" onChange={(e) => setAvatar(e.target.files[0])} />
-              </div>
-              <div className="md:col-span-2">
-                <FieldLabel required hint="The review in the client's words">Testimonial</FieldLabel>
-                <Textarea
-                  name="text"
-                  rows={4}
-                  value={formData.text}
-                  onChange={handleChange}
-                  placeholder="Write the client's feedback..."
-                />
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
-                  </>
-                ) : isEditing ? (
-                  'Update Testimonial'
-                ) : (
-                  'Add Testimonial'
-                )}
-              </Button>
-              {isEditing && (
-                <Button type="button" variant="outline" onClick={resetForm} disabled={submitting}>
-                  Cancel
-                </Button>
               )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold text-gray-900">{item.name}</p>
+                <p className="truncate text-sm text-gray-600">{item.role}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={`Edit review from ${item.name}`}
+                onClick={() => setEditing(item)}
+                className="flex size-11 items-center justify-center text-gray-700"
+              >
+                <Pencil className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete review from ${item.name}`}
+                onClick={() => setToDelete(item)}
+                className="flex size-11 items-center justify-center text-red-700"
+              >
+                <Trash2 className="size-4" />
+              </button>
             </div>
-          </form>
-        </CardContent>
-      </Card>
+          </li>
+        ))}
+      </ul>
 
-      <div>
-        <h2 className="mb-4 text-lg font-semibold text-gray-800">All Testimonials ({items.length})</h2>
-        {items.length === 0 ? (
-          <p className="text-gray-500">No testimonials yet. Add your first client review above.</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {items.map((item) => (
-              <Card key={item._id}>
-                <CardContent className="space-y-3 pt-6">
-                  <p className="text-sm italic text-gray-700">"{item.text}"</p>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-12 w-12">
-                      <AvatarImage src={avatarUrl(item.avatar, item.name)} alt={item.name} />
-                      <AvatarFallback>{item.name?.[0] || 'C'}</AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <p className="font-semibold text-gray-900">{item.name}</p>
-                      <p className="text-xs text-gray-500">{item.role}</p>
-                      <div className="flex">
-                        {[...Array(item.rating || 0)].map((_, i) => (
-                          <Star key={i} className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => handleEdit(item)}>
-                      <Pencil className="mr-1 h-4 w-4" /> Edit
-                    </Button>
-                    <Button size="sm" variant="destructive" onClick={() => setDeleteItem(item)}>
-                      <Trash2 className="mr-1 h-4 w-4" /> Delete
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <Dialog open={!!deleteItem} onOpenChange={(open) => !open && setDeleteItem(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
-          </DialogHeader>
-          <p>Delete the testimonial from "{deleteItem?.name}"? This cannot be undone.</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteItem(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={confirmDelete}>Delete</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {editing && (
+        <ReviewEditor
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this review?"
+        description={`The review from ${toDelete?.name} will be removed from the website.`}
+        confirmLabel="Yes, delete"
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
     </div>
   );
 };

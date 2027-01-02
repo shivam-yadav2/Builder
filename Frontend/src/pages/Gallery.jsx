@@ -1,60 +1,15 @@
-import { useState, useEffect } from "react";
-import axios from "axios";
+import { useState } from "react";
+import { MapPin, Calendar, Award, Home, BadgeCheck, ArrowUpRight, Quote } from "lucide-react";
+import Media from "@/components/common/Media";
+import ShowcaseLightbox from "@/components/common/ShowcaseLightbox";
+import { usePageMeta } from "@/hooks/usePageMeta";
+import { useShowcase } from "@/hooks/useShowcase";
 import Layout from "@/layout/Layout";
-import {
-  MapPin,
-  Calendar,
-  Eye,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Award,
-  Home,
-  BadgeCheck,
-  ArrowUpRight,
-  Quote,
-} from "lucide-react";
-
-const API = import.meta.env.VITE_API_BASE_URL;
-
-const isVideo = (url) =>
-  [".mp4", ".webm", ".ogg"].some((ext) => url?.toLowerCase().endsWith(ext));
-
-const mediaUrl = (url) => `${API}/${url}`;
-
-const Media = ({ url, alt, className }) =>
-  isVideo(url) ? (
-    <video src={mediaUrl(url)} className={className} muted autoPlay loop playsInline />
-  ) : (
-    <img src={mediaUrl(url)} alt={alt} className={className} />
-  );
 
 const Gallery = () => {
-  const [gallery, setGallery] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { items: gallery, status } = useShowcase("sold");
   const [active, setActive] = useState(null);
-  const [imgIndex, setImgIndex] = useState(0);
-
-  useEffect(() => {
-    axios
-      .get(`${API}/api/v1/gallery/get-all?category=sold`)
-      .then((res) => setGallery(res.data?.data || []))
-      .catch(() => setGallery([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    document.body.style.overflow = active ? "hidden" : "unset";
-    return () => {
-      document.body.style.overflow = "unset";
-    };
-  }, [active]);
-
-  const open = (item) => {
-    setActive(item);
-    setImgIndex(0);
-  };
-  const close = () => setActive(null);
+  usePageMeta({ page: "gallery" });
 
   return (
     <Layout>
@@ -67,25 +22,24 @@ const Gallery = () => {
             <div
               className="absolute inset-0 opacity-10"
               style={{
-                backgroundImage:
-                  "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
+                backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
                 backgroundSize: "28px 28px",
               }}
             />
           </div>
 
-          <div className="relative mx-auto max-w-7xl px-6 py-20 sm:py-24">
+          <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-20">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-sm text-emerald-200 backdrop-blur">
               <Award className="h-4 w-4" />
               Our Track Record
             </div>
-            <h1 className="mt-6 max-w-3xl text-4xl font-bold leading-[1.1] text-white sm:text-5xl md:text-6xl">
-              Properties we've <span className="text-emerald-400">sold</span> &amp;
-              dreams we've delivered.
+            <h1 className="mt-4 max-w-3xl text-3xl font-bold leading-[1.1] text-white sm:text-5xl md:text-6xl">
+              Properties we've <span className="text-emerald-400">sold</span> &amp; dreams we've
+              delivered.
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-white/70 sm:text-lg">
-              A portfolio of real deals successfully closed for our clients —
-              proof of our commitment to getting the right outcome, every time.
+              A portfolio of real deals successfully closed for our clients — proof of our
+              commitment to getting the right outcome, every time.
             </p>
 
             {gallery.length > 0 && (
@@ -108,8 +62,8 @@ const Gallery = () => {
         </section>
 
         {/* Grid */}
-        <section className="mx-auto max-w-7xl px-6 py-16">
-          {loading ? (
+        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-14">
+          {status === "loading" ? (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {[...Array(6)].map((_, i) => (
                 <div key={i} className="animate-pulse overflow-hidden rounded-3xl border">
@@ -122,17 +76,20 @@ const Gallery = () => {
                 </div>
               ))}
             </div>
+          ) : status === "error" ? (
+            <p role="alert" className="py-24 text-center text-gray-700">
+              We could not load this page. Please check your connection and reload.
+            </p>
           ) : gallery.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50">
-                <Home className="h-9 w-9 text-emerald-500" />
+                <Home className="h-9 w-9 text-emerald-700" />
               </div>
               <h3 className="mt-6 text-2xl font-semibold text-gray-800">
                 Success stories coming soon
               </h3>
-              <p className="mt-2 max-w-md text-gray-500">
-                We're adding our recently sold properties. Check back shortly to
-                see our work.
+              <p className="mt-2 max-w-md text-gray-600">
+                We're adding our recently sold properties. Check back shortly to see our work.
               </p>
             </div>
           ) : (
@@ -140,8 +97,9 @@ const Gallery = () => {
               <div className="mb-10 flex items-end justify-between">
                 <div>
                   <h2 className="text-3xl font-bold text-gray-900">Sold Properties</h2>
-                  <p className="mt-1 text-gray-500">
-                    {gallery.length} {gallery.length === 1 ? "property" : "properties"} successfully sold
+                  <p className="mt-1 text-gray-600">
+                    {gallery.length} {gallery.length === 1 ? "property" : "properties"} successfully
+                    sold
                   </p>
                 </div>
               </div>
@@ -150,20 +108,26 @@ const Gallery = () => {
                 {gallery.map((item, index) => (
                   <article
                     key={item._id}
-                    onClick={() => open(item)}
                     className="group relative cursor-pointer overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm transition-all duration-500 hover:-translate-y-1.5 hover:shadow-2xl"
                     style={{ animation: `fadeUp 0.5s ease ${index * 70}ms both` }}
                   >
+                    {/* Covers the whole card, so a click anywhere opens it. */}
+                    <button
+                      type="button"
+                      aria-label={`View ${item.name}`}
+                      onClick={() => setActive(item)}
+                      className="absolute inset-0 z-10 cursor-pointer rounded-3xl outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-emerald-400"
+                    />
                     <div className="relative h-64 overflow-hidden">
                       <Media
-                        url={item.images?.[0]}
+                        path={item.images?.[0]}
                         alt={item.name}
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
 
                       {/* SOLD badge */}
-                      <span className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-red-500 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-lg">
+                      <span className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-red-700 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-lg">
                         <BadgeCheck className="h-3.5 w-3.5" /> Sold
                       </span>
 
@@ -184,11 +148,13 @@ const Gallery = () => {
                     {/* Footer */}
                     <div className="flex items-center justify-between px-5 py-4">
                       <div>
-                        <p className="text-[11px] uppercase tracking-wide text-gray-400">Sold for</p>
-                        <p className="text-lg font-bold text-emerald-600">{item.sold_price}</p>
+                        <p className="text-[11px] uppercase tracking-wide text-gray-600">
+                          Sold for
+                        </p>
+                        <p className="text-lg font-bold text-emerald-700">{item.sold_price}</p>
                       </div>
                       {item.sold_date && (
-                        <span className="flex items-center gap-1.5 text-sm text-gray-500">
+                        <span className="flex items-center gap-1.5 text-sm text-gray-600">
                           <Calendar className="h-4 w-4" />
                           {new Date(item.sold_date).toLocaleDateString("en-IN", {
                             month: "short",
@@ -204,120 +170,34 @@ const Gallery = () => {
           )}
         </section>
 
-        {/* Lightbox */}
         {active && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={close}
-          >
-            <div
-              className="max-h-[92vh] w-full max-w-5xl overflow-hidden rounded-3xl bg-white shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b px-6 py-4">
-                <div>
-                  <h3 className="text-xl font-bold text-gray-900">{active.name}</h3>
-                  <p className="flex items-center gap-1 text-sm text-gray-500">
-                    <MapPin className="h-3.5 w-3.5" /> {active.location}
-                  </p>
-                </div>
-                <button
-                  onClick={close}
-                  className="rounded-full p-2 transition-colors hover:bg-gray-100"
-                >
-                  <X className="h-6 w-6" />
-                </button>
-              </div>
-
-              <div className="grid gap-6 overflow-y-auto p-6 md:grid-cols-2 md:max-h-[calc(92vh-80px)]">
-                {/* Media */}
-                <div>
-                  <div className="relative overflow-hidden rounded-2xl bg-gray-100">
-                    <Media
-                      url={active.images?.[imgIndex]}
-                      alt={active.name}
-                      className="h-72 w-full object-cover sm:h-80"
-                    />
-                    {active.images?.length > 1 && (
-                      <>
-                        <button
-                          onClick={() => setImgIndex((i) => Math.max(0, i - 1))}
-                          disabled={imgIndex === 0}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 shadow disabled:opacity-40"
-                        >
-                          <ChevronLeft className="h-5 w-5" />
-                        </button>
-                        <button
-                          onClick={() => setImgIndex((i) => Math.min(active.images.length - 1, i + 1))}
-                          disabled={imgIndex === active.images.length - 1}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 shadow disabled:opacity-40"
-                        >
-                          <ChevronRight className="h-5 w-5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  {active.images?.length > 1 && (
-                    <div className="mt-3 flex gap-2 overflow-x-auto">
-                      {active.images.map((media, i) => (
-                        <button
-                          key={i}
-                          onClick={() => setImgIndex(i)}
-                          className={`h-16 w-20 flex-shrink-0 overflow-hidden rounded-lg border-2 transition ${
-                            i === imgIndex ? "border-emerald-500" : "border-transparent opacity-70"
-                          }`}
-                        >
-                          <Media url={media} alt="" className="h-full w-full object-cover" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Details */}
-                <div className="space-y-5">
-                  <div className="rounded-2xl bg-emerald-50 p-5">
-                    <p className="text-xs uppercase tracking-wide text-emerald-700/70">Sold Price</p>
-                    <p className="text-3xl font-bold text-emerald-600">{active.sold_price}</p>
-                    {active.sold_date && (
-                      <p className="mt-1 flex items-center gap-1.5 text-sm text-emerald-700/80">
-                        <Calendar className="h-4 w-4" />
-                        Sold on {new Date(active.sold_date).toLocaleDateString()}
-                      </p>
-                    )}
-                  </div>
-
-                  {active.description && (
-                    <div>
-                      <h4 className="mb-1 text-sm font-semibold text-gray-900">About this property</h4>
-                      <p className="text-sm leading-relaxed text-gray-600">{active.description}</p>
-                    </div>
-                  )}
-
-                  {active.tags?.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {active.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-white p-4">
-                    <Quote className="h-5 w-5 shrink-0 text-emerald-500" />
-                    <p className="text-sm text-gray-600">
-                      Successfully sold — another happy client and a deal closed
-                      with complete transparency.
-                    </p>
-                  </div>
-                </div>
-              </div>
+          <ShowcaseLightbox item={active} onClose={() => setActive(null)}>
+            <div className="rounded-2xl bg-emerald-50 p-5">
+              <p className="text-xs uppercase tracking-wide text-emerald-800">Sold Price</p>
+              <p className="text-3xl font-bold text-emerald-700">{active.sold_price}</p>
+              {active.sold_date && (
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-emerald-800">
+                  <Calendar className="h-4 w-4" />
+                  Sold on {new Date(active.sold_date).toLocaleDateString()}
+                </p>
+              )}
             </div>
-          </div>
+
+            {active.description && (
+              <div>
+                <h4 className="mb-1 text-sm font-semibold text-gray-900">About this property</h4>
+                <p className="text-sm leading-relaxed text-gray-600">{active.description}</p>
+              </div>
+            )}
+
+            <div className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-white p-4">
+              <Quote className="h-5 w-5 shrink-0 text-emerald-700" />
+              <p className="text-sm text-gray-600">
+                Successfully sold — another happy client and a deal closed with complete
+                transparency.
+              </p>
+            </div>
+          </ShowcaseLightbox>
         )}
 
         <style>{`
